@@ -21,6 +21,20 @@ export const ComposicionPlato: React.FC<{ platoId: string; nombre: string }> = (
     } catch (e: any) { setMsg({ ok: false, texto: e.message ?? 'No se pudo cargar' }); }
   };
 
+  // RF19: agrega un alérgeno al catálogo y lo deja marcado en este plato
+  const nuevoAlergeno = async () => {
+    const nombreEs = window.prompt('Nombre del alérgeno en español')?.trim();
+    if (!nombreEs) return;
+    const nombreEn = window.prompt('Nombre en inglés')?.trim() || nombreEs;
+    const codigo = nombreEs.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]+/g, '_').slice(0, 30);
+    try {
+      await api('/admin/alergenos', { method: 'POST', body: { codigo, nombreEs, nombreEn } });
+      setDatos((d) => d && { ...d, catalogoAlergenos: [...d.catalogoAlergenos, { codigo, nombre: nombreEs }] });
+      setAlergenos((x) => [...x, codigo]);
+      setMsg({ ok: true, texto: 'Alérgeno creado. Pulsa «Guardar composición» para asignarlo.' });
+    } catch (e: any) { setMsg({ ok: false, texto: e.message ?? 'No se pudo crear el alérgeno' }); }
+  };
+
   const guardar = async () => {
     setGuardando(true); setMsg(null);
     try {
@@ -59,6 +73,7 @@ export const ComposicionPlato: React.FC<{ platoId: string; nombre: string }> = (
                     </label>
                   ))}
                 </div>
+                <button type="button" onClick={nuevoAlergeno} className="mt-1 text-[#466212] underline underline-offset-2">+ Nuevo alérgeno</button>
               </fieldset>
               <label className="block">
                 <span className="font-bold text-stone-700">Ingredientes (separados por coma)</span>

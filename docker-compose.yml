@@ -226,6 +226,7 @@ services:
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       PORT: 3002
+      ANALITICA_SERVICE_URL: http://analitica-auditoria-service:3006
     ports:
       - "3002:3002"
     depends_on:

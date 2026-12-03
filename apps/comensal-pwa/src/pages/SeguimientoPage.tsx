@@ -3,7 +3,7 @@ import { CambiarPlatoModal } from '../components/CambiarPlatoModal';
 import { PersonalizarModal } from '../components/PersonalizarModal';
 import { nombreIngrediente } from '../lib/ingredientes';
 import { esPersonalizable, leerPersonalizacion, hayPersonalizacion } from '../lib/personalizar';
-import type { ItemServidor } from '../context/AppContext';
+import type { ItemServidor, PedidoPrevio } from '../context/AppContext';
 import { useApp } from '../context/AppContext';
 import { Clock, ChefHat, CheckCircle, Bell, Star, Wine, ArrowRight, Receipt } from 'lucide-react';
 
@@ -13,7 +13,9 @@ interface SeguimientoPageProps {
 }
 
 export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onVolverACarta }) => {
-  const { comandaActivaId, estadoComanda, mesa, carrito, totalPEN, cuenta, comandaServidor, anularItem, platos, idioma, personalizarItemServidor, t } = useApp();
+  const { comandaActivaId, estadoComanda, mesa, carrito, totalPEN, cuenta, comandaServidor, anularItem, platos, idioma, personalizarItemServidor, t, leerPedidosPrevios } = useApp();
+  const [previos, setPrevios] = useState<PedidoPrevio[]>([]);
+  useEffect(() => { void leerPedidosPrevios().then(setPrevios); }, [comandaActivaId]);
   const [cambiando, setCambiando] = useState<ItemServidor | null>(null);
   const [personalizando, setPersonalizando] = useState<ItemServidor | null>(null);
   const [anulando, setAnulando] = useState<string | null>(null);
@@ -77,6 +79,9 @@ export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onV
         </h2>
         <p className="text-xs text-stone-500">{mesa}</p>
       </div>
+
+      {/* El lector de pantalla anuncia cada cambio de estado */}
+      <p role="status" aria-live="polite" className="sr-only">{estadoComanda === 'ANULADA' ? t('pedidoAnulado') : etapas[currentIndex].label}</p>
 
       {/* Progress Timeline */}
       <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-sm space-y-6">
@@ -223,6 +228,23 @@ export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onV
           onGuardar={(p) => personalizarItemServidor(personalizando, p)}
           onClose={() => setPersonalizando(null)}
         />
+      )}
+
+      {previos.length > 0 && (
+        <div className="bg-white rounded-3xl p-5 border border-stone-200/80 space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-stone-600">{t('pedidosPrevios')}</h4>
+          {previos.map((p) => (
+            <ul key={p.id} className="text-xs text-stone-700 space-y-1 border-t border-stone-100 pt-2">
+              <li className="font-bold">#{p.id.slice(0, 8).toUpperCase()}</li>
+              {p.items.map((i, k) => (
+                <li key={k} className="flex justify-between gap-3">
+                  <span>{i.cantidad}x {i.platoNombre}</span>
+                  <span className="shrink-0">S/ {(i.precioUnit * i.cantidad).toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
       )}
 
       {/* Action Buttons */}

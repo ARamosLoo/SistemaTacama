@@ -21,6 +21,7 @@ export class AdminService {
 
   async listar() {
     const platos = await this.prisma.plato.findMany({
+      where: { NOT: { tags: { has: 'RETIRADO' } } },
       orderBy: [{ seccion: 'asc' }, { codigoInterno: 'asc' }],
       select: {
         id: true, codigoInterno: true, nombreEs: true, categoria: true, seccion: true, rol: true,
@@ -46,6 +47,33 @@ export class AdminService {
     await this.carta.invalidar();
     this.logger.log(`Plato ${actualizado.codigoInterno} actualizado: ${JSON.stringify(dto)}`);
     return { ...actualizado, precioBase: Number(actualizado.precioBase) };
+  }
+
+  /** RF19: plato nuevo. Sin traducciones, los demás idiomas muestran el español (RN08). */
+  async crear(dto: { codigoInterno: string; nombreEs: string; descripcionEs: string; categoria: string; seccion: string; precioBase: number }) {
+    const existe = await this.prisma.plato.findUnique({ where: { codigoInterno: dto.codigoInterno }, select: { id: true } });
+    if (existe) throw new BadRequestException({ mensaje: `Ya existe el código ${dto.codigoInterno}`, codigo: 'CAT_008' });
+    const rol = dto.categoria === 'PRINCIPAL' ? 'FONDO' : dto.categoria;
+    const plato = await this.prisma.plato.create({
+      data: { ...dto, categoria: dto.categoria as any, precioBase: Math.round(dto.precioBase * 100) / 100, rol, momentos: ['ALMUERZO'] },
+    });
+    await this.carta.invalidar();
+    return { ...plato, precioBase: Number(plato.precioBase) };
+  }
+
+  /** RF19: "eliminar" un plato lo retira de la carta sin borrar la fila, que usan pedidos y reportes anteriores. */
+  async retirar(id: string) {
+    const plato = await this.prisma.plato.findUnique({ where: { id }, select: { codigoInterno: true, tags: true } });
+    if (!plato) throw new NotFoundException({ mensaje: 'Plato no encontrado', codigo: 'CAT_001' });
+    await this.prisma.plato.update({ where: { id }, data: { disponible: false, tags: [...new Set([...(plato.tags ?? []), 'RETIRADO'])] } });
+    await this.carta.invalidar();
+    return { codigoInterno: plato.codigoInterno, retirado: true };
+  }
+
+  async crearAlergeno(dto: { codigo: string; nombreEs: string; nombreEn: string }) {
+    const existe = await this.prisma.alergeno.findUnique({ where: { codigo: dto.codigo } });
+    if (existe) throw new BadRequestException({ mensaje: 'Ese alérgeno ya está en el catálogo', codigo: 'CAT_009' });
+    return this.prisma.alergeno.create({ data: dto });
   }
 
   /** RF19: alérgenos e ingredientes de un plato, más el catálogo de alérgenos disponibles */

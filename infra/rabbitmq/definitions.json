@@ -2,26 +2,12 @@
   "rabbit_version": "3.13.0",
   "rabbitmq_version": "3.13.0",
   "vhosts": [
-    { "name": "tacamamesa" }
-  ],
-  "users": [
     {
-      "name": "tacama_mq",
-      "password_hash": "",
-      "hashing_algorithm": "rabbit_password_hashing_sha256",
-      "tags": "administrator",
-      "limits": {}
+      "name": "tacamamesa"
     }
   ],
-  "permissions": [
-    {
-      "user": "tacama_mq",
-      "vhost": "tacamamesa",
-      "configure": ".*",
-      "write": ".*",
-      "read": ".*"
-    }
-  ],
+  "users": [],
+  "permissions": [],
   "exchanges": [
     {
       "name": "tacama.events",

@@ -116,6 +116,7 @@ export const AlergenosModal: React.FC = () => {
               <button
                 key={alergeno}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => toggleAlergeno(alergeno)}
                 className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
                   isSelected

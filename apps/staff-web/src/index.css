@@ -67,7 +67,7 @@ body {
   .tabla-tarjetas tbody { padding: 4px 0; }
   .tabla-tarjetas tr { margin: 10px 12px; padding: 4px 0; border: 1px solid #DFE3CF; border-radius: 14px; background: #FFFFFF; }
   .tabla-tarjetas td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 14px !important; text-align: right !important; }
-  .tabla-tarjetas td::before { content: attr(data-label); flex: 0 0 34%; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #555D41; padding-top: 2px; }
+  .tabla-tarjetas td::before { content: attr(data-label); flex: 0 0 34%; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #555D41; padding-top: 2px; }
   .tabla-tarjetas td > * { text-align: right; min-width: 0; }
 }
 

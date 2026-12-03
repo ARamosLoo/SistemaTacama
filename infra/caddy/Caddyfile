@@ -2,6 +2,15 @@
 {$DOMAIN} {
 	encode gzip
 
+	# Cabeceras de seguridad de la API y sin datos del servidor
+	header {
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		-Server
+		-Via
+		-X-Powered-By
+	}
+
 	@auth path /api/v1/auth* /api/v1/mesas*
 	reverse_proxy @auth auth-service:3001
 

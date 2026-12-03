@@ -48,6 +48,7 @@ export interface MesaStatus {
 }
 
 export interface ReglaMaridaje {
+  segmento?: 'NACIONAL' | 'EXTRANJERO' | null;
   id: string;
   platoId: string;
   platoNombre: string;

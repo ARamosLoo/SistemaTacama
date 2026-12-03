@@ -35,6 +35,15 @@ const Portal: React.FC = () => {
     return () => { clearInterval(reloj); window.removeEventListener('online', enviar); };
   }, []);
 
+  // Lector de pantalla: al cambiar de módulo se anuncia cuál se abrió y se actualiza el título de la pestaña
+  const [anuncio, setAnuncio] = useState('');
+  const cambiarModulo = (id: Modulo) => {
+    setModuloActivo(id);
+    const nombre = MODULOS.find((m) => m.id === id)?.etiqueta ?? '';
+    setAnuncio(nombre ? `Módulo abierto: ${nombre}` : '');
+    if (nombre) document.title = `${nombre} · Portal del personal`;
+  };
+
   // Cada inicio de sesión arranca en la pantalla inicial del rol
   useEffect(() => {
     if (usuario) setModuloActivo(ACCESO_POR_ROL[usuario.rol][0]);
@@ -92,7 +101,7 @@ const Portal: React.FC = () => {
           <select
             id="selector-modulo"
             value={activo}
-            onChange={(e) => setModuloActivo(e.target.value as Modulo)}
+            onChange={(e) => cambiarModulo(e.target.value as Modulo)}
             className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#577A17]/30 focus:border-[#577A17]"
           >
             {visibles.map((m) => <option key={m.id} value={m.id}>{m.etiqueta}</option>)}
@@ -104,7 +113,7 @@ const Portal: React.FC = () => {
           {visibles.map((m) => (
             <button
               key={m.id}
-              onClick={() => setModuloActivo(m.id)}
+              onClick={() => cambiarModulo(m.id)}
               aria-current={activo === m.id ? 'page' : undefined}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
                 activo === m.id ? 'bg-[#577A17] text-white shadow' : 'text-stone-700 bg-stone-100 hover:text-stone-900 hover:bg-stone-200'
@@ -117,6 +126,7 @@ const Portal: React.FC = () => {
       </header>
 
       <main className="flex-grow">
+        <div className="sr-only" role="status" aria-live="polite">{anuncio}</div>
         {activo === 'kds' && <CocinaKdsPage />}
         {activo === 'mesas' && <MesasMozoPage />}
         {activo === 'carta' && <CartaAdminPage />}

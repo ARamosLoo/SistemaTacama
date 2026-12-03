@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { HojaVid } from './Logo';
-import { ShieldAlert, ShoppingBag, Globe } from 'lucide-react';
+import { ShieldAlert, ShoppingBag, Globe, Clock } from 'lucide-react';
 import { IDIOMAS, Idioma } from '../lib/i18n';
 
 // RF03: el comensal puede cambiar el idioma a mano; cada idioma se muestra con su propio nombre
@@ -19,12 +19,12 @@ export const Header: React.FC<HeaderProps> = ({ setVistaActiva }) => {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5">
-      <div className="max-w-4xl mx-auto flex items-center justify-between">
+      <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
         {/* Marca y mesa */}
-        <button type="button" className="flex items-center space-x-2.5 text-left" onClick={() => setVistaActiva('carta')} aria-label="TacamaMesa">
+        <button type="button" className="flex items-center space-x-2.5 text-left min-w-0" onClick={() => setVistaActiva('carta')} aria-label="TacamaMesa">
           <HojaVid className="w-9 h-9" />
           <div>
-            <h1 className="font-serif text-base font-semibold tracking-wide text-[#1F1F1F] leading-tight">TAMBO DE TACAMA</h1>
+            <h1 className="font-serif text-sm sm:text-base font-semibold tracking-wide text-[#1F1F1F] leading-tight">TAMBO DE TACAMA</h1>
             <p className="text-xs font-medium text-stone-500">{mesa}</p>
           </div>
         </button>
@@ -52,7 +52,8 @@ export const Header: React.FC<HeaderProps> = ({ setVistaActiva }) => {
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>{alergiasDeclaradas.length > 0 ? `${alergiasDeclaradas.length} ${t('alergias')}` : t('alergias')}</span>
+            {alergiasDeclaradas.length > 0 && <span className="sm:hidden" aria-hidden="true">{alergiasDeclaradas.length}</span>}
+            <span className="sr-only sm:not-sr-only">{alergiasDeclaradas.length > 0 ? `${alergiasDeclaradas.length} ${t('alergias')}` : t('alergias')}</span>
           </button>
 
           {comandaActivaId ? (
@@ -61,7 +62,8 @@ export const Header: React.FC<HeaderProps> = ({ setVistaActiva }) => {
               className="flex items-center space-x-1.5 bg-[#577A17] text-white px-3 py-1.5 rounded-full text-xs font-medium shadow hover:bg-[#466212] transition"
             >
               <span className="w-2 h-2 rounded-full bg-white animate-pulse" aria-hidden="true" />
-              <span>{t('pedidoCurso')}</span>
+              <Clock className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">{t('pedidoCurso')}</span>
             </button>
           ) : (
             <button

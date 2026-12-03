@@ -128,6 +128,7 @@ services:
       args: { SERVICE: catalogo-i18n-service }
     environment:
       <<: *env-comun
+      ANALITICA_SERVICE_URL: http://analitica-auditoria-service:3006
       PORT: "3002"
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=catalogo
     volumes:

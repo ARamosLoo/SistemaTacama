@@ -14,7 +14,7 @@ const codigoDe = async (p: Promise<unknown>) => { try { await p; return null; } 
 function crear() {
   const prisma: any = {
     etiqueta: { findFirst: jest.fn().mockResolvedValue({ id: 'e1' }), update: jest.fn() },
-    existencia: { findUnique: jest.fn(), update: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    existencia: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
     movimientoInventario: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
   };
   return { svc: new ExistenciasService(prisma), prisma };
@@ -26,14 +26,21 @@ describe('RN06 · descuento de existencias', () => {
     const { svc, prisma } = crear();
     prisma.existencia.findUnique.mockResolvedValue(existencia(5));
     await svc.descontarStock({ etiquetaId: 'VIN-BL-001', cantidad: 2, comandaId: 'c1', motivo: 'Comanda confirmada' });
-    expect(prisma.existencia.update).toHaveBeenCalledWith({ where: { etiquetaId: 'e1' }, data: { stockActual: 3 } });
+    expect(prisma.existencia.updateMany).toHaveBeenCalledWith({ where: { etiquetaId: 'e1', stockActual: { gte: 2 } }, data: { stockActual: { decrement: 2 } } });
     expect(prisma.movimientoInventario.create).toHaveBeenCalledWith({ data: expect.objectContaining({ tipo: 'SALIDA', cantidad: -2, comandaId: 'c1' }) });
   });
   it('rechaza si no hay stock suficiente (INV_002)', async () => {
     const { svc, prisma } = crear();
     prisma.existencia.findUnique.mockResolvedValue(existencia(1));
     expect(await codigoDe(svc.descontarStock({ etiquetaId: 'e1', cantidad: 2, comandaId: 'c1', motivo: 'x' }))).toBe('INV_002');
-    expect(prisma.existencia.update).not.toHaveBeenCalled();
+    expect(prisma.existencia.updateMany).not.toHaveBeenCalled();
+  });
+  it('si otra salida simultánea se llevó la última botella, esta se rechaza', async () => {
+    const { svc, prisma } = crear();
+    prisma.existencia.findUnique.mockResolvedValue(existencia(1));
+    prisma.existencia.updateMany.mockResolvedValue({ count: 0 });
+    expect(await codigoDe(svc.descontarStock({ etiquetaId: 'e1', cantidad: 1, comandaId: 'c2', motivo: 'x' }))).toBe('INV_002');
+    expect(prisma.movimientoInventario.create).not.toHaveBeenCalled();
   });
   it('una etiqueta desconocida se ignora sin romper el flujo', async () => {
     const { svc, prisma } = crear();

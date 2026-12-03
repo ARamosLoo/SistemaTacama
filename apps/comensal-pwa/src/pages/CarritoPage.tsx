@@ -198,6 +198,7 @@ export const CarritoPage: React.FC<CarritoPageProps> = ({ onVolver, onComandaEnv
               <div className="flex items-center bg-stone-100 rounded-xl p-1 border border-stone-200">
                 <button
                   onClick={() => actualizarCantidad(item.lineaId ?? item.id, -1)}
+                  aria-label={t('quitarUno', { n: item.nombre })}
                   className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-stone-600 hover:bg-stone-200 shadow-xs"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -207,6 +208,7 @@ export const CarritoPage: React.FC<CarritoPageProps> = ({ onVolver, onComandaEnv
                 </span>
                 <button
                   onClick={() => actualizarCantidad(item.lineaId ?? item.id, 1)}
+                  aria-label={t('agregarUno', { n: item.nombre })}
                   className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-stone-600 hover:bg-stone-200 shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />

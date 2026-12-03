@@ -15,7 +15,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { RabbitMQProducer } from '../eventos/rabbitmq.producer';
 import { CocinaGateway } from '../gateway/cocina.gateway';
-import { SesionPersonal } from '../common/sesion';
+import { SesionPersonal, claveDeServicio, CABECERA_SERVICIO } from '../common/sesion';
 import {
   EventoComandaConfirmada,
   EventoComandaAnulada,
@@ -325,10 +325,17 @@ export class ComandasService {
       timestamp: new Date().toISOString(),
     };
     await this.mqProducer.publicar('comanda.anulada', evento);
+    await this.borrarSaludSinConsentimiento(id);
     if (comanda.estado !== 'BORRADOR') await this.auditarModificacion(comanda, 'ANULACION', motivo, sesion);
 
     this.logger.log(`Comanda anulada: ${id} — ${motivo}`);
     return anulada;
+  }
+
+  /** RN09: quien no autorizó conservar sus alergias las usa solo en este pedido; al terminar se borran. */
+  private async borrarSaludSinConsentimiento(id: string) {
+    const sin = await this.prisma.restriccionAlergeno?.findMany?.({ where: { comandaId: id, consentimiento: false } });
+    if (sin?.length) await this.eliminarDatosSalud(id, undefined, { id: 'sistema', rol: 'ADMINISTRADOR', nombre: 'Sistema (sin consentimiento)' });
   }
 
   /**
@@ -440,6 +447,7 @@ export class ComandasService {
       throw new ForbiddenException({ mensaje: 'El comensal aún no pidió la cuenta', codigo: 'CMD_010' });
     }
     const cerrada = await this.prisma.comanda.update({ where: { id }, data: { estado: 'CERRADA', cerradaEn: new Date() } });
+    await this.borrarSaludSinConsentimiento(id);
     this.cocinaGateway.emitirCambioEstado(id, 'CERRADA');
     return cerrada;
   }
@@ -461,6 +469,7 @@ export class ComandasService {
       where: { id },
       data: { estado: 'CERRADA', cerradaEn: new Date(), motivoAnulacion: `Liberada sin cuenta: ${motivo}` },
     });
+    await this.borrarSaludSinConsentimiento(id);
     this.cocinaGateway.emitirCambioEstado(id, 'CERRADA');
     await this.mqProducer.publicar('comanda.liberada', {
       id, comandaId: id, mesaId: comanda.mesaId, usuarioId: sesion.id, usuario: sesion.nombre, rol: sesion.rol,
@@ -485,10 +494,17 @@ export class ComandasService {
     if (otro && !esJefatura) {
       throw new ConflictException({ mensaje: `La mesa ya la atiende ${otro.mozoNombre ?? 'otro mozo'}`, codigo: 'CMD_014' });
     }
-    await this.prisma.comanda.updateMany({
-      where: { id: { in: activas.map((a) => a.id) } },
+    // Exclusión mutua: la condición va en la misma escritura, así dos mozos a la vez no pueden tomar la mesa
+    const tomadas = await this.prisma.comanda.updateMany({
+      where: {
+        id: { in: activas.map((a) => a.id) },
+        ...(esJefatura ? {} : { OR: [{ mozoId: null }, { mozoId: sesion.id }] }),
+      },
       data: { mozoId: sesion.id, mozoNombre: sesion.nombre, mozoTomadaEn: new Date() },
     });
+    if (tomadas && tomadas.count < activas.length) {
+      throw new ConflictException({ mensaje: 'La mesa ya la atiende otro mozo', codigo: 'CMD_014' });
+    }
     this.cocinaGateway.emitirCambioEstado(comandaId, 'MESA_TOMADA');
     return { mesaId: comanda.mesaId, mozoId: sesion.id, mozoNombre: sesion.nombre };
   }
@@ -521,7 +537,7 @@ export class ComandasService {
       const base = process.env.INVENTARIO_URL ?? 'http://localhost:3005/api/v1';
       await fetch(`${base}/existencias/movimientos`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [CABECERA_SERVICIO]: claveDeServicio() },
         body: JSON.stringify({ etiquetaId, tipo: 'ENTRADA', cantidad, referencia: comandaId, motivo: 'Ítem anulado por el comensal' }),
       });
     } catch (e) {

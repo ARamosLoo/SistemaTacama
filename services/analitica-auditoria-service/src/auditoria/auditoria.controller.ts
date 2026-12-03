@@ -4,8 +4,9 @@
  * POST /api/v1/auditoria
  */
 
-import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, UseGuards, Headers, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { esServicioInterno } from '../common/sesion';
 import { SoloDireccionGuard } from '../common/solo-direccion.guard';
 import { AuditoriaService, RegistrarLogDto, FiltrosAuditoriaDto } from './auditoria.service';
 
@@ -32,7 +33,11 @@ export class AuditoriaController {
   @Post()
   @ApiOperation({ summary: 'Registrar un nuevo log de auditoría inmutable' })
   @ApiResponse({ status: 201, description: 'Log registrado exitosamente' })
-  async registrarLog(@Body() dto: RegistrarLogDto) {
+  async registrarLog(@Body() dto: RegistrarLogDto, @Headers('x-clave-servicio') clave?: string) {
+    // El log es inmutable: solo otros servicios pueden escribir en él
+    if (!esServicioInterno(clave)) {
+      throw new ForbiddenException({ mensaje: 'Solo los servicios internos registran auditoría', codigo: 'ANA_002' });
+    }
     return this.auditoriaService.registrar(dto);
   }
 }

@@ -72,10 +72,12 @@ async function main() {
   ];
 
   for (const u of usuarios) {
-    const passwordHash = await hashPwd(u.password);
+    // Fuera de desarrollo la clave sale de una variable (p. ej. CLAVE_ADMIN, CLAVE_MOZO1) y reemplaza a la anterior
+    const propia = process.env['CLAVE_' + u.email.split('@')[0].toUpperCase()];
+    const passwordHash = await hashPwd(propia ?? u.password);
     await prisma.usuario.upsert({
       where: { email: u.email },
-      update: { nombre: u.nombre, rol: u.rol, activo: true },
+      update: { nombre: u.nombre, rol: u.rol, activo: true, ...(propia ? { passwordHash } : {}) },
       create: {
         nombre: u.nombre,
         email: u.email,

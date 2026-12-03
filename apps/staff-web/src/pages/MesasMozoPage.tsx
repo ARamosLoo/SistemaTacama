@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { io } from 'socket.io-client';
-import { api, nombreMesa } from '../lib/api';
+import { api, nombreMesa, leerSesion } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MesaStatus } from '../types';
 import { GuionVenta } from '../components/GuionVenta';
@@ -69,7 +69,7 @@ export const MesasMozoPage: React.FC = () => {
 
   useEffect(() => {
     cargar();
-    const socket = io(`${import.meta.env.VITE_SOCKET_URL ?? ''}/cocina`, { query: { rol: 'jefe_salon' } });
+    const socket = io(`${import.meta.env.VITE_SOCKET_URL ?? ''}/cocina`, { auth: { token: leerSesion()?.token } });
     socket.on('cocina:estado_cambiado', cargar);
     socket.on('cocina:nueva_comanda', cargar);
     const t = setInterval(cargar, 8000);
@@ -177,13 +177,13 @@ export const MesasMozoPage: React.FC = () => {
           const soyResponsable = !!m.mozoId && m.mozoId === usuario?.id;
           const libreDeMozo = ocupada && !m.mozoId;
           const puedeEntregar = esJefatura || (esMozo && soyResponsable);
-          const puedeCobrar = esJefatura || (esMozo && soyResponsable);
+          const puedeCobrar = esJefatura || usuario?.rol === 'CAJA' || (esMozo && soyResponsable);
           const puedeTomar = ocupada && (esMozo || esJefatura) && !soyResponsable && (libreDeMozo || esJefatura);
 
           let badgeColor = 'bg-stone-200 text-stone-600 border-stone-300';
           if (m.estado === 'OCUPADA') badgeColor = 'bg-rose-500/20 text-rose-700 border-rose-500/40';
           if (m.estado === 'LIBRE') badgeColor = 'bg-emerald-500/20 text-emerald-700 border-emerald-500/40';
-          if (m.estado === 'PIDIENDO_CUENTA') badgeColor = 'bg-amber-500/20 text-amber-700 border-amber-500/40 animate-pulse';
+          if (m.estado === 'PIDIENDO_CUENTA') badgeColor = 'bg-amber-100 text-amber-900 border-amber-600';
 
           return (
             <div

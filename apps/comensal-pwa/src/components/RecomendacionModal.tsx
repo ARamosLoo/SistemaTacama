@@ -215,10 +215,11 @@ export const RecomendacionModal: React.FC<{ onIrAlCarrito: () => void }> = ({ on
       id: idBebida,
       clave: 'recBebida',
       titulo: bebidaVino.nombre,
-      subtitulo: `${TIPO_ETIQUETA[bebidaVino.tipo]?.[idioma] ?? ''} · ${t('recMarida', { n: fondo.nombre })}`,
+      // Sin regla de maridaje (bebida tomada del catálogo) no se afirma que marida: "Ver maridaje" diría lo contrario
+      subtitulo: bebidaVino.reglaId ? `${TIPO_ETIQUETA[bebidaVino.tipo]?.[idioma] ?? ''} · ${t('recMarida', { n: fondo.nombre })}` : TIPO_ETIQUETA[bebidaVino.tipo]?.[idioma] ?? '',
       precio: usaCopa ? bebidaVino.precioCopaPEN! : bebidaVino.precioBotellaPEN,
       aviso: avisoStock(bebidaVino.etiquetaId),
-      motivos: [{ k: 'motivoBebidaVino', v: { n: fondo.nombre } }],
+      motivos: [bebidaVino.reglaId ? { k: 'motivoBebidaVino', v: { n: fondo.nombre } } : { k: 'motivoBebidaCatalogo' }],
       imagen: fotoEtiqueta({ tipo: bebidaVino.tipo }),
       icono: <Wine className="w-8 h-8 text-[#577A17]" />,
       agregar: () =>
@@ -227,7 +228,7 @@ export const RecomendacionModal: React.FC<{ onIrAlCarrito: () => void }> = ({ on
           tipo: esPisco ? 'PISCO' : 'VINO',
           nombre: `${bebidaVino.nombre} (${usaCopa ? t('copa') : t('botella')})`,
           precioPEN: usaCopa ? bebidaVino.precioCopaPEN! : bebidaVino.precioBotellaPEN,
-          notas: `${t('marMotivo')}: ${fondo.nombre}`,
+          notas: bebidaVino.reglaId ? `${t('marMotivo')}: ${fondo.nombre}` : undefined,
           imagenUrl: fotoEtiqueta({ tipo: bebidaVino.tipo }),
         }),
     });

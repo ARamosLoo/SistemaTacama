@@ -74,8 +74,8 @@ export const TerminosPage: React.FC = () => {
           {verPolitica && <PoliticaPrivacidadModal onClose={() => setVerPolitica(false)} />}
           <button
             type="button"
-            disabled={!acepto || !aceptoSalud}
-            onClick={aceptarTerminos}
+            disabled={!acepto}
+            onClick={() => aceptarTerminos(aceptoSalud)}
             className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-bold text-white bg-[#577A17] hover:bg-[#466212] disabled:bg-stone-300 transition shadow"
           >
             <Check className="w-4 h-4" /> {t('tycContinuar')}

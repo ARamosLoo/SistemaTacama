@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { api } from '../lib/api';
 import { ComposicionPlato } from '../components/ComposicionPlato';
+import { NuevoPlato } from '../components/NuevoPlato';
 import { BookOpen, Search, ImageUp, CheckCircle2, AlertTriangle, PackageX, Save } from 'lucide-react';
 
 interface PlatoAdmin {
@@ -81,6 +82,18 @@ export const CartaAdminPage: React.FC = () => {
     }
   };
 
+  // RF19: el plato sale de la carta, pero se conserva para el historial de pedidos
+  const retirar = async (p: PlatoAdmin) => {
+    if (!window.confirm(`¿Retirar "${p.nombreEs}" de la carta?`)) return;
+    try {
+      await api(`/admin/platos/${p.id}`, { method: 'DELETE' });
+      await cargar();
+      notificar(`"${p.nombreEs}" retirado de la carta`);
+    } catch (e: any) {
+      setError(e.message ?? 'No se pudo retirar el plato');
+    }
+  };
+
   const subirFoto = async (p: PlatoAdmin, archivo?: File) => {
     if (!archivo) return;
     setOcupado(p.id);
@@ -128,13 +141,15 @@ export const CartaAdminPage: React.FC = () => {
       {error && <div className="bg-rose-50/60 border border-rose-500/50 rounded-xl p-3 text-xs text-rose-700 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{error}</div>}
       {aviso && <div role="status" className="bg-emerald-50/60 border border-emerald-500/50 rounded-xl p-3 text-xs text-emerald-700 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" />{aviso}</div>}
 
+      <NuevoPlato secciones={secciones.filter((s) => s !== 'SIN SECCIÓN')} onCreado={(n) => { cargar(); notificar(`"${n}" agregado a la carta`); }} />
+
       <div className="flex flex-col md:flex-row gap-3 md:items-center">
         <div className="relative flex-grow max-w-md">
           <Search className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar plato o código"
+            placeholder="Buscar plato o código" aria-label="Buscar plato o código"
             className="w-full bg-stone-100 border border-stone-300 rounded-xl pl-9 pr-3 py-2 text-sm text-stone-900 placeholder-stone-500 focus:outline-none focus:border-[#577A17]"
           />
         </div>
@@ -198,6 +213,7 @@ export const CartaAdminPage: React.FC = () => {
                   </div>
                   <h3 className="font-serif-tacama text-sm font-bold text-stone-900 leading-snug">{p.nombreEs}</h3>
                   <ComposicionPlato platoId={p.id} nombre={p.nombreEs} />
+                  <button type="button" onClick={() => retirar(p)} className="text-[11px] text-rose-700 underline underline-offset-2">Retirar de la carta</button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

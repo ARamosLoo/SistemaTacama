@@ -45,28 +45,35 @@ const tokenActual = (explicito?: string) => explicito ?? leer(TOKEN_KEY) ?? unde
 // ── RNF14: acciones del mozo guardadas sin conexión ─────────────
 // Si no hay red, la acción (tomar mesa, entregar, cobrar) se guarda en el dispositivo y se envía al volver la conexión.
 const CLAVE_COLA = 'tacama.staff.cola';
-interface AccionEnCola { path: string; method: string; body?: unknown; creada: string }
+interface AccionEnCola { path: string; method: string; body?: unknown; creada: string; usuarioId?: string }
+export const VIGENCIA_COLA_MS = 4 * 60 * 60 * 1000; // lo guardado hace más de 4 horas ya no se envía
+const usuarioActual = (): string | undefined => leerSesion<{ id?: string }>()?.usuario.id;
+const vigentes = (c: AccionEnCola[]) => c.filter((a) => Date.now() - Date.parse(a.creada) < VIGENCIA_COLA_MS);
+const mias = (c: AccionEnCola[]) => c.filter((a) => a.usuarioId === usuarioActual());
 const leerColaAcciones = (): AccionEnCola[] => {
   try { return JSON.parse(localStorage.getItem(CLAVE_COLA) ?? '[]') as AccionEnCola[]; } catch { return []; }
 };
 const guardarColaAcciones = (c: AccionEnCola[]) => { try { localStorage.setItem(CLAVE_COLA, JSON.stringify(c)); } catch { /* sin almacenamiento */ } };
-export const pendientesEnCola = () => leerColaAcciones().length;
+export const pendientesEnCola = () => mias(vigentes(leerColaAcciones())).length;
 
 /** Envía en orden lo que quedó guardado; se detiene si sigue sin haber red. Devuelve cuántas acciones quedan. */
 export async function vaciarCola(): Promise<number> {
-  let cola = leerColaAcciones();
-  while (cola.length > 0) {
-    const a = cola[0];
+  guardarColaAcciones(vigentes(leerColaAcciones()));
+  // Cada quien envía solo lo suyo: lo de otro usuario espera a que vuelva a ingresar (o caduca)
+  for (let a = mias(leerColaAcciones())[0]; a; a = mias(leerColaAcciones())[0]) {
     try {
       await api(a.path, { method: a.method, body: a.body });
     } catch (e) {
       if (!(e instanceof ApiError)) break; // sigue sin red: se conserva
       // El servidor la rechazó (p. ej. la mesa ya cambió de estado): no se reintenta
     }
-    cola = cola.slice(1);
+    const cola = leerColaAcciones();
+    const k = cola.findIndex((x) => x.creada === a.creada && x.path === a.path);
+    if (k < 0) break;
+    cola.splice(k, 1);
     guardarColaAcciones(cola);
   }
-  return cola.length;
+  return pendientesEnCola();
 }
 
 export async function api<T = any>(
@@ -87,7 +94,7 @@ export async function api<T = any>(
   } catch (e) {
     // Sin red: las acciones del mozo se guardan para enviarlas luego (RNF14)
     if (opts.cola) {
-      guardarColaAcciones([...leerColaAcciones(), { path, method: opts.method ?? 'POST', body: opts.body, creada: new Date().toISOString() }]);
+      guardarColaAcciones([...leerColaAcciones(), { path, method: opts.method ?? 'POST', body: opts.body, creada: new Date().toISOString(), usuarioId: usuarioActual() }]);
       throw new ApiError(0, 'Sin conexión: la acción quedó guardada y se enviará sola al volver la red.');
     }
     throw e;

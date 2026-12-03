@@ -8,6 +8,7 @@ import { join } from 'path';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { rechazarTokenInvalido } from '@tacamamesa/shared-errors';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
@@ -18,6 +19,7 @@ async function bootstrap() {
   // Fotos subidas desde la administración
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/api/v1/uploads/' });
 
+  app.use(rechazarTokenInvalido);
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new HttpExceptionFilter());

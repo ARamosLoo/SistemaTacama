@@ -16,6 +16,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { rolDelToken } from '../common/sesion';
 
 // ── Eventos emitidos (server → cliente) ────────────────────────
 export const WS_EVENTOS = {
@@ -43,12 +44,14 @@ export class CocinaGateway
   }
 
   handleConnection(client: Socket) {
-    const rol = client.handshake.query['rol'] as string;
+    // El rol sale del token firmado (handshake.auth), no de la URL: así nadie se une a cocina escribiendo ?rol=cocina
+    const token = (client.handshake.auth as { token?: string } | undefined)?.token;
+    const rol = token ? (rolDelToken(`Bearer ${token}`) ?? '').toLowerCase() : '';
     this.logger.log(`Cliente conectado: ${client.id} (rol: ${rol ?? 'desconocido'})`);
 
     // Unir al cliente a la sala correspondiente según su rol
-    if (rol === 'cocina' || rol === 'barra') client.join('sala-cocina');
-    if (rol === 'jefe_salon' || rol === 'mozo') client.join('sala-salon');
+    if (['cocina', 'jefe_salon', 'administrador'].includes(rol)) client.join('sala-cocina');
+    if (['jefe_salon', 'mozo', 'administrador'].includes(rol)) client.join('sala-salon');
   }
 
   handleDisconnect(client: Socket) {

@@ -11,9 +11,8 @@ interface Cuenta {
   createdAt: string;
 }
 
-const ROLES: Rol[] = ['ADMINISTRADOR', 'JEFE_SALON', 'MOZO', 'COCINA', 'SOMMELIER', 'ALMACEN'];
-// Roles que ya no se asignan (Anfitrión y Caja): las cuentas antiguas los conservan hasta que se les asigne otro
-const nombreRol = (r: string) => NOMBRE_ROL[r as Rol] ?? r.charAt(0) + r.slice(1).toLowerCase() + ' (en desuso)';
+const ROLES: Rol[] = ['ADMINISTRADOR', 'JEFE_SALON', 'MOZO', 'COCINA', 'SOMMELIER', 'ALMACEN', 'ANFITRION', 'CAJA'];
+const nombreRol = (r: string) => NOMBRE_ROL[r as Rol] ?? r.charAt(0) + r.slice(1).toLowerCase() + ' (sin definir)';
 const mensajeDe = (e: unknown, por: string) => (e instanceof Error && e.message ? e.message : por);
 const campo = 'w-full bg-[#F6F8F0] border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-900 placeholder-stone-500 focus:outline-none focus:border-[#577A17]';
 

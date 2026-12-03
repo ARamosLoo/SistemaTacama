@@ -88,6 +88,24 @@ export class AuthController {
   }
 
   /**
+   * POST /api/v1/auth/renovar
+   * Entrega un token nuevo a quien aún tiene uno vigente (la cuenta debe seguir activa).
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post('renovar')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Renovar la sesión',
+    description: 'Con un JWT vigente devuelve uno nuevo, sin pedir la contraseña otra vez.',
+  })
+  @ApiResponse({ status: 200, description: 'Token renovado', type: TokenResponseDto })
+  @ApiResponse({ status: 401, description: 'Token inválido, vencido o cuenta desactivada' })
+  renovar(@Request() req: Express.Request & { user: { id: string } }): Promise<TokenResponseDto> {
+    return this.authService.renovarSesion(req.user.id);
+  }
+
+  /**
    * POST /api/v1/auth/logout
    * En un sistema JWT stateless, el cliente simplemente elimina el token.
    * Este endpoint confirma la acción y puede usarse para audit log.

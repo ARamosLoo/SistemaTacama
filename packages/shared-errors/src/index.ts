@@ -60,3 +60,6 @@ export const MENSAJES_ERROR: Record<CodigoError, string> = {
   [CodigoError.VALIDACION_FALLIDA]: 'Los datos enviados no son válidos',
   [CodigoError.ERROR_INTERNO]: 'Error interno del servidor',
 };
+
+// Verificación de sesiones y credencial entre servicios (una sola copia para todos)
+export * from './sesion';

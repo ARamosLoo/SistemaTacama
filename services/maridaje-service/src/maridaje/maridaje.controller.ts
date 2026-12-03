@@ -14,7 +14,7 @@ import {
   ApiBearerAuth, ApiBody,
 } from '@nestjs/swagger';
 import { IsString, IsInt, Min, Max, IsOptional, IsBoolean, IsIn } from 'class-validator';
-import { sesionDelToken } from '../common/sesion';
+import { sesionDelToken, esTokenDeMesa } from '../common/sesion';
 import { ApiProperty } from '@nestjs/swagger';
 import { MaridajeService } from './maridaje.service';
 import { ReglaService } from '../reglas/regla.service';
@@ -92,7 +92,10 @@ export class MaridajeController {
   /** POST /api/v1/maridajes/respuesta — RF08: el comensal acepta, modifica o rechaza la recomendación */
   @Post('maridajes/respuesta')
   @ApiOperation({ summary: 'Registrar la respuesta a una recomendación (RF08)' })
-  async registrarRespuesta(@Body() dto: RespuestaDto) {
+  async registrarRespuesta(@Body() dto: RespuestaDto, @Headers('authorization') authorization?: string) {
+    if (!esTokenDeMesa(authorization) && !sesionDelToken(authorization)) {
+      throw new ForbiddenException({ mensaje: 'Se requiere la sesión de la mesa', codigo: 'MAR_006' });
+    }
     return { data: await this.maridajeService.registrarRespuesta(dto.reglaId, dto.sesionMesaId, dto.respuesta, dto.comandaId) };
   }
 

@@ -54,7 +54,7 @@ export class CartaService {
     });
 
     // ── 4. Mapear y localizar ─────────────────────────────────
-    const cartaLocalizada = platos.map((plato) => {
+    const cartaLocalizada = platos.filter((p) => !p.tags?.includes('RETIRADO')).map((plato) => {
       const trad = plato.traducciones[0]; // traducción al idioma solicitado
       return {
         id:           plato.id,

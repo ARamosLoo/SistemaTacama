@@ -33,7 +33,7 @@ interface AppContextType {
   avanzarComensal: () => void;
   retrocederComensal: () => void;
   terminosAceptados: boolean;
-  aceptarTerminos: () => void;
+  aceptarTerminos: (conservarSalud: boolean) => void;
   aviso: string | null;
   cambiarTamanoGrupo: (cantidad: number) => void;
   reiniciarMesa: () => void;
@@ -71,6 +71,7 @@ interface AppContextType {
   confirmarComanda: (opts?: { mayorEdad?: boolean; conflictos?: string[]; confirmaConflicto?: boolean }) => Promise<void>;
   obtenerMaridajes: (plato: Plato) => Promise<MaridajeRecomendacion[]>;
   eliminarDatosSalud: () => Promise<string>;
+  leerPedidosPrevios: () => Promise<PedidoPrevio[]>;
   pedidoEnCola: boolean; // RNF14: hay un pedido guardado sin conexión, pendiente de envío
   errorCola: string | null;
   registrarRespuestaMaridaje: (reglaId: string | undefined, respuesta: 'ACEPTADA' | 'MODIFICADA' | 'RECHAZADA') => Promise<void>;
@@ -104,6 +105,21 @@ const ESTADO_UI: Record<string, EstadoComanda> = {
   LISTA: 'LISTA', ENTREGADA: 'SERVIDA', CERRADA: 'CERRADA', ANULADA: 'ANULADA',
 };
 
+export interface PedidoPrevio { id: string; estado: string; items: { cantidad: number; platoNombre: string; precioUnit: number }[] }
+interface Historial { id: string; sesion: string }
+interface SesionMesa { tokenMesa: string; mesaId: string; numeroMesa: number }
+/** La sesión de mesa se conserva en la pestaña: al recargar sigue siendo la misma y el servidor reconoce sus pedidos. */
+const sesionGuardada = (qr: string): SesionMesa | null => {
+  const s = leerJsonSesion<SesionMesa>('tacama.sesion:' + qr);
+  if (!s?.tokenMesa) return null;
+  try {
+    const { exp } = JSON.parse(atob(s.tokenMesa.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return exp * 1000 > Date.now() + 60000 ? s : null;
+  } catch {
+    return null;
+  }
+};
+
 export interface ItemServidor {
   id: string;
   platoId: string;
@@ -124,10 +140,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const qr = new URLSearchParams(window.location.search).get('mesa') ?? 'QR-MESA-004';
 
   // 'mesa' se calcula con el idioma activo: número de mesa o estado de conexión
-  const [mesaNumero, setMesaNumero] = useState<number | null>(null);
-  const [mesaEstado, setMesaEstado] = useState<'conectando' | 'ok' | 'error'>('conectando');
-  const [mesaId, setMesaId] = useState<string | null>(null);
-  const [tokenMesa, setTokenMesa] = useState<string | null>(null);
+  const [previa] = useState(() => sesionGuardada(qr));
+  const [mesaNumero, setMesaNumero] = useState<number | null>(previa?.numeroMesa ?? null);
+  const [mesaEstado, setMesaEstado] = useState<'conectando' | 'ok' | 'error'>(previa ? 'ok' : 'conectando');
+  const [mesaId, setMesaId] = useState<string | null>(previa?.mesaId ?? null);
+  const [tokenMesa, setTokenMesa] = useState<string | null>(previa?.tokenMesa ?? null);
+  const tokenRef = useRef<string | null>(tokenMesa);
+  tokenRef.current = tokenMesa;
   // Idioma detectado desde la configuración del dispositivo; se actualiza si el usuario la cambia
   const [idioma, setIdioma] = useState<Idioma>(detectarIdioma);
   useEffect(() => {
@@ -213,9 +232,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (g === '1') return true;
     return !!g && leerJsonSesion<{ v?: string }>('tacama.terminos')?.v === VERSION_TERMINOS;
   });
-  const aceptarTerminos = () => {
+  const aceptarTerminos = (conservarSalud: boolean) => {
     setTerminosAceptados(true);
-    guardarSesionLocal('tacama.terminos', JSON.stringify({ v: VERSION_TERMINOS, ts: new Date().toISOString(), salud: true }));
+    guardarSesionLocal('tacama.terminos', JSON.stringify({ v: VERSION_TERMINOS, ts: new Date().toISOString(), salud: conservarSalud }));
   };
   // Aviso breve al agregar un plato a la comanda
   const [aviso, setAviso] = useState<string | null>(null);
@@ -228,7 +247,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [mostrarRecomendacion, setMostrarRecomendacion] = useState<boolean>(false);
   const [alergenosCatalogo, setAlergenosCatalogo] = useState<Alergeno[]>([]);
   const [modalAlergenosAbierto, setModalAlergenosAbierto] = useState<boolean>(false);
-  const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+  // El carrito sobrevive a una recarga de la pestaña (RNF14)
+  const [carrito, setCarrito] = useState<ItemCarrito[]>(() => leerJsonSesion<ItemCarrito[]>('tacama.carrito:' + qr) ?? []);
+  useEffect(() => { guardarSesionLocal('tacama.carrito:' + qr, JSON.stringify(carrito)); }, [carrito, qr]);
   const [comandaActivaId, setComandaActivaId] = useState<string | null>(null);
   const [estadoComanda, setEstadoComanda] = useState<EstadoComanda | null>(null);
   const [pedidoEnCola, setPedidoEnCola] = useState<boolean>(() => !!leerCola());
@@ -247,11 +268,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ── Sesión de mesa por QR ───────────────────────────────────
   useEffect(() => {
+    if (previa) return;
     let activo = true;
     const abrir = (intento: number) =>
       api<{ tokenMesa: string; mesaId: string; numeroMesa: number }>(`/mesas/${qr}/sesion`)
         .then((s) => {
           if (!activo) return;
+          guardarSesionLocal('tacama.sesion:' + qr, JSON.stringify(s));
           setTokenMesa(s.tokenMesa);
           setMesaId(s.mesaId);
           setMesaNumero(s.numeroMesa);
@@ -366,9 +389,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     // Lee la comanda: estado, si pidió la cuenta y si ya calificó
     const sincronizar = async () => {
-      if (!comandaRef.current) return;
+      if (!comandaRef.current || !tokenRef.current) return;
       try {
-        const { data } = await api<{ data: { estado: string; cuentaSolicitadaEn?: string | null; valoracion?: unknown; metodoPago?: string | null; items?: any[]; ventanaCambioHasta?: string | null; ahoraServidor?: string } }>(`/comandas/${comandaRef.current}`);
+        const { data } = await api<{ data: { estado: string; cuentaSolicitadaEn?: string | null; valoracion?: unknown; metodoPago?: string | null; items?: any[]; ventanaCambioHasta?: string | null; ahoraServidor?: string } }>(`/comandas/${comandaRef.current}`, { token: tokenRef.current });
         if (restaurando && (data.estado === 'CERRADA' || data.estado === 'ANULADA')) {
           restaurando = false;
           descartarComanda();
@@ -390,7 +413,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       } catch (e) {
         // La comanda ya no existe: se olvida; cualquier otro fallo se reintenta en el próximo ciclo
-        if (e instanceof ApiError && e.status === 404) descartarComanda();
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403 || e.status === 401)) descartarComanda();
       }
     };
     sincronizarRef.current = sincronizar;
@@ -510,11 +533,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // RNF11: elimina las alergias declaradas (en el servidor, si ya hay comanda, y en este dispositivo)
   const eliminarDatosSalud = async (): Promise<string> => {
-    if (comandaRef.current) {
+    // Todos los pedidos de la visita, también los ya cerrados: solo se confirma si el servidor borró cada uno
+    for (const h of historial()) {
       try {
-        await api(`/comandas/${comandaRef.current}/datos-salud`, { method: 'DELETE', headers: { 'X-Sesion-Mesa': (tokenMesa ?? '').slice(-32) } });
+        await api(`/comandas/${h.id}/datos-salud`, { method: 'DELETE', headers: { 'X-Sesion-Mesa': h.sesion } });
       } catch (e: any) {
-        return e?.message ?? 'No se pudieron eliminar los datos';
+        if (!(e instanceof ApiError && e.status === 404)) return e?.message ?? 'No se pudieron eliminar los datos';
       }
     }
     // Se borra también del almacenamiento de la sesión, y se pide declarar de nuevo (no queda como "sin alergias")
@@ -525,11 +549,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'ok';
   };
 
+  const leerPedidosPrevios = async (): Promise<PedidoPrevio[]> => {
+    const otros = historial().filter((h) => h.id !== comandaRef.current);
+    const leidos = await Promise.all(otros.map((h) =>
+      api<{ data: any }>(`/comandas/${h.id}`, { token: tokenRef.current ?? undefined })
+        .then(({ data }) => ({ id: data.id, estado: data.estado, items: (data.items ?? []).map((i: any) => ({ cantidad: i.cantidad, platoNombre: i.platoNombre, precioUnit: Number(i.precioUnit) })) }))
+        .catch(() => null)));
+    return leidos.filter((p): p is PedidoPrevio => !!p);
+  };
+
   // RF08: el comensal acepta, modifica o rechaza la sugerencia de maridaje
   const registrarRespuestaMaridaje = async (reglaId: string | undefined, respuesta: 'ACEPTADA' | 'MODIFICADA' | 'RECHAZADA') => {
     if (!reglaId || !tokenMesa) return;
     try {
-      await api('/maridajes/respuesta', { method: 'POST', body: { reglaId, sesionMesaId: tokenMesa.slice(-32), respuesta } });
+      await api('/maridajes/respuesta', { method: 'POST', token: tokenMesa, body: { reglaId, sesionMesaId: tokenMesa.slice(-32), respuesta } });
     } catch { /* la telemetría no debe interrumpir el pedido */ }
   };
 
@@ -552,7 +585,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       guardarCola(p);
     }
     if (!p.restriccionesOk) {
-      await api(`/comandas/${p.comandaId}/restricciones`, { method: 'POST', body: { alergenos: p.codigos, consentimiento: true, versionTerminos: VERSION_TERMINOS } });
+      await api(`/comandas/${p.comandaId}/restricciones`, { method: 'POST', body: { alergenos: p.codigos, consentimiento: p.consentimiento !== false, versionTerminos: VERSION_TERMINOS } });
       p.restriccionesOk = true;
       guardarCola(p);
     }
@@ -560,7 +593,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return p.comandaId;
   };
 
-  const aplicarPedidoEnviado = (comandaId: string, clave: string) => {
+  const claveHistorial = 'tacama.historial:' + qr;
+  const historial = () => leerJsonSesion<Historial[]>(claveHistorial) ?? [];
+
+  const aplicarPedidoEnviado = (comandaId: string, clave: string, sesion: string) => {
+    // Se recuerda cada pedido de la visita (aunque se cierre): sirve para verlos y para borrar sus datos de salud
+    if (!historial().some((h) => h.id === comandaId)) guardarSesionLocal(claveHistorial, JSON.stringify([...historial(), { id: comandaId, sesion }]));
     comandaRef.current = comandaId;
     guardarSesionLocal(clave, comandaId);
     setComandaServidor(null);
@@ -595,7 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const id = await colaRef.current.enviarPedido(p);
         borrarCola();
-        colaRef.current.aplicarPedidoEnviado(id, p.claveComanda);
+        colaRef.current.aplicarPedidoEnviado(id, p.claveComanda, String(p.cuerpo.sesionMesaId));
         setPedidoEnCola(false);
         setErrorCola(null);
       } catch (e) {
@@ -664,9 +702,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     // Alergias de todos los comensales de la mesa (códigos de alérgeno)
     const codigos = [...new Set(comensales.flatMap((c) => soloCodigosDeAlergeno(c.alergias)))];
-    const pedido: PedidoEnCola = { cuerpo, codigos, claveComanda, creadoEn: new Date().toISOString() };
+    const consentimiento = leerJsonSesion<{ salud?: boolean }>('tacama.terminos')?.salud !== false;
+    const pedido: PedidoEnCola = { cuerpo, codigos, consentimiento, claveComanda, creadoEn: new Date().toISOString() };
     try {
-      aplicarPedidoEnviado(await enviarPedido(pedido), claveComanda);
+      aplicarPedidoEnviado(await enviarPedido(pedido), claveComanda, String(cuerpo.sesionMesaId));
     } catch (e) {
       if (!esErrorDeRed(e)) throw e;
       // RNF14: sin conexión el pedido se guarda en el dispositivo y se envía solo al volver la red
@@ -735,7 +774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         momento, setMomento, perfil, guardarPerfil, recomendados, menuRecomendado, mostrarRecomendacion, setMostrarRecomendacion, t, nombreAlergeno,
         modalAlergenosAbierto, setModalAlergenosAbierto, platos, etiquetas, cargandoCarta, errorCarta,
         carrito, agregarAlCarrito, eliminarDelCarrito, actualizarCantidad, limpiarCarrito, totalPEN,
-        comandaActivaId, estadoComanda, confirmarComanda, obtenerMaridajes, registrarRespuestaMaridaje, eliminarDatosSalud, pedidoEnCola, errorCola, csatEnviado, enviarCsat, cuenta, solicitarCuenta,
+        comandaActivaId, estadoComanda, confirmarComanda, obtenerMaridajes, registrarRespuestaMaridaje, eliminarDatosSalud, leerPedidosPrevios, pedidoEnCola, errorCola, csatEnviado, enviarCsat, cuenta, solicitarCuenta,
         comandaServidor, anularItem, cambiarItem, itemAgotado, avisoStock, personalizarItem, personalizarItemServidor,
       }}
     >

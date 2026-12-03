@@ -58,6 +58,28 @@ describe('AuthService', () => {
     jest.clearAllMocks();
   });
 
+  // ── Renovación de sesión (O026) ────────────────────────────
+  describe('renovarSesion()', () => {
+    it('entrega un token nuevo a una cuenta activa', async () => {
+      mockUsuariosService.findById.mockResolvedValue({
+        id: 'user-uuid', nombre: 'Pedro Mozo', email: 'mozo1@tacama.pe', rol: 'MOZO', activo: true,
+      });
+      const r = await service.renovarSesion('user-uuid');
+      expect(r.accessToken).toBe('mock.jwt.token');
+      expect(r.usuario.rol).toBe('MOZO');
+    });
+
+    it('rechaza a una cuenta desactivada', async () => {
+      mockUsuariosService.findById.mockResolvedValue({ id: 'user-uuid', rol: 'MOZO', activo: false });
+      await expect(service.renovarSesion('user-uuid')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rechaza a una cuenta que ya no existe', async () => {
+      mockUsuariosService.findById.mockResolvedValue(null);
+      await expect(service.renovarSesion('fantasma')).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
   // ── Login ──────────────────────────────────────────────────
   describe('login()', () => {
     it('debe retornar un accessToken cuando las credenciales son correctas', async () => {

@@ -4,11 +4,11 @@ import { Modal } from './Modal';
 import { POLITICA } from '../lib/legal';
 import { X } from 'lucide-react';
 
-/** Política de privacidad completa. El texto en español es el vinculante; los demás idiomas ven la traducción al inglés. */
+/** Política de privacidad completa. El texto en español es el vinculante; los demás idiomas muestran su traducción. */
 export const PoliticaPrivacidadModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { idioma, t, eliminarDatosSalud } = useApp();
   const [resultado, setResultado] = useState<string | null>(null);
-  const texto = POLITICA[idioma === 'es' ? 'es' : 'en'];
+  const texto = POLITICA[idioma];
   return (
     <Modal onClose={onClose} etiqueta={texto.titulo}>
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[#CFE1A5] max-h-[90vh] flex flex-col">

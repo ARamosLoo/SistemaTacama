@@ -11,6 +11,7 @@ import {
   Injectable,
   UnauthorizedException,
   NotFoundException,
+  HttpException,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -27,6 +28,11 @@ import { JwtPayload, TokenMesaPayload, RolUsuario } from '@tacamamesa/shared-typ
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+
+  // Intentos fallidos por cuenta: 5 en 15 minutos bloquean el ingreso hasta que pase la ventana
+  private static readonly MAX_FALLOS = 5;
+  private static readonly VENTANA_MS = 15 * 60 * 1000;
+  private readonly fallos = new Map<string, { n: number; desde: number }>();
 
   constructor(
     private readonly usuariosService: UsuariosService,
@@ -57,9 +63,19 @@ export class AuthService {
    * POST /api/v1/auth/login
    */
   async login(loginDto: LoginDto): Promise<TokenResponseDto> {
+    const clave = loginDto.email.trim().toLowerCase();
+    const previo = this.fallos.get(clave);
+    if (previo && Date.now() - previo.desde > AuthService.VENTANA_MS) this.fallos.delete(clave);
+    const registro = this.fallos.get(clave);
+    if (registro && registro.n >= AuthService.MAX_FALLOS) {
+      throw new HttpException({ mensaje: 'Demasiados intentos fallidos. Espera 15 minutos.', codigo: 'AUTH_006' }, 429);
+    }
+
     const usuario = await this.validarUsuario(loginDto.email, loginDto.password);
 
     if (!usuario) {
+      if (this.fallos.size > 5000) this.fallos.clear(); // tope de memoria ante correos inventados
+      this.fallos.set(clave, { n: (registro?.n ?? 0) + 1, desde: registro?.desde ?? Date.now() });
       this.logger.warn(`Intento de login fallido para: ${loginDto.email}`);
       throw new UnauthorizedException({
         mensaje: 'Credenciales incorrectas',
@@ -67,6 +83,26 @@ export class AuthService {
       });
     }
 
+    this.fallos.delete(clave);
+
+    return this.emitirToken(usuario);
+  }
+
+  /**
+   * Renovación de sesión (O026): con un token vigente, y si la cuenta sigue activa, entrega uno nuevo sin pedir la
+   * contraseña. Una cuenta desactivada o inexistente no puede renovar.
+   * POST /api/v1/auth/renovar
+   */
+  async renovarSesion(usuarioId: string): Promise<TokenResponseDto> {
+    const usuario = await this.usuariosService.findById(usuarioId);
+    if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException({ mensaje: 'La cuenta ya no está activa', codigo: 'AUTH_002' });
+    }
+    return this.emitirToken(usuario);
+  }
+
+  /** Firma el JWT del personal y arma la respuesta (compartido por el ingreso y la renovación). */
+  private emitirToken(usuario: { id: string; email: string; rol: string; nombre: string }): TokenResponseDto {
     // Construir payload del JWT
     // El nombre viaja en la sesión para que los demás servicios identifiquen al mozo responsable de una mesa
     const payload = {
@@ -81,7 +117,7 @@ export class AuthService {
       this.config.get<string>('JWT_EXPIRES_IN', '8h'),
     );
 
-    this.logger.log(`Login exitoso: ${usuario.email} (${usuario.rol})`);
+    this.logger.log(`Token emitido: ${usuario.email} (${usuario.rol})`);
 
     return {
       accessToken,

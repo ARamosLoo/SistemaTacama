@@ -6,7 +6,7 @@
 
 import { Controller, Get, Post, Put, Param, Query, Body, Headers, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
-import { sesionDelToken } from '../common/sesion';
+import { sesionDelToken, esServicioInterno } from '../common/sesion';
 import { ApiTags, ApiOperation, ApiQuery, ApiBody, ApiResponse } from '@nestjs/swagger';
 import { ExistenciasService } from './existencias.service';
 
@@ -67,7 +67,16 @@ export class ExistenciasController {
   async registrarMovimiento(@Body() dto: {
     etiquetaId: string; tipo: string; cantidad: number;
     referencia?: string; motivo?: string; usuarioId?: string;
-  }) {
-    return { data: await this.existenciasService.registrarMovimiento(dto) };
+  }, @Headers('authorization') authorization?: string, @Headers('x-clave-servicio') clave?: string) {
+    // Solo el personal de bodega o el servicio de comandas pueden mover el stock
+    const sesion = sesionDelToken(authorization);
+    if (!(sesion && ROLES_BODEGA.includes(sesion.rol)) && !esServicioInterno(clave)) {
+      throw new ForbiddenException({ mensaje: 'Se requiere sesión de bodega o credencial de servicio', codigo: 'INV_007' });
+    }
+    if (!['ENTRADA', 'SALIDA', 'AJUSTE', 'DEVOLUCION'].includes(dto.tipo) || !Number.isInteger(dto.cantidad) || dto.cantidad <= 0 || dto.cantidad > 10000) {
+      throw new BadRequestException({ mensaje: 'Tipo o cantidad de movimiento no válidos', codigo: 'INV_008' });
+    }
+    // Todo movimiento queda con responsable: el usuario de la sesión o el servicio que lo pidió
+    return { data: await this.existenciasService.registrarMovimiento({ ...dto, usuarioId: sesion?.id ?? 'servicio:comandas' }) };
   }
 }

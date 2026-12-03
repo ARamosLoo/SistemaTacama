@@ -99,7 +99,7 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
             </div>
           ) : recomendaciones.length === 0 ? (
             <div className="py-8 text-center text-stone-500 text-sm">
-              No hay maridajes registrados para este plato en este momento.
+              {t('marSinReglas')}
             </div>
           ) : (
             recomendaciones.map((rec) => {

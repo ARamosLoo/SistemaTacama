@@ -155,6 +155,17 @@ export class ExistenciasService {
     };
   }
 
+  /** Resta en una sola escritura condicionada: dos salidas simultáneas no pueden dejar el stock bajo cero. */
+  private async restarSiAlcanza(etiquetaId: string, cantidad: number) {
+    const r = await this.prisma.existencia.updateMany({
+      where: { etiquetaId, stockActual: { gte: cantidad } },
+      data: { stockActual: { decrement: cantidad } },
+    });
+    if (r.count === 0) {
+      throw new BadRequestException({ mensaje: 'Stock insuficiente para completar el pedido', codigo: 'INV_002' });
+    }
+  }
+
   /** RN06: descuenta stock al confirmar comanda */
   async descontarStock(dto: {
     etiquetaId: string;
@@ -180,11 +191,7 @@ export class ExistenciasService {
 
     const nuevoStock = existencia.stockActual - dto.cantidad;
 
-    // Actualizar existencia
-    await this.prisma.existencia.update({
-      where: { etiquetaId: dto.etiquetaId },
-      data: { stockActual: nuevoStock },
-    });
+    await this.restarSiAlcanza(dto.etiquetaId, dto.cantidad);
 
     // Registrar movimiento (insert-only para trazabilidad)
     await this.prisma.movimientoInventario.create({
@@ -263,10 +270,8 @@ export class ExistenciasService {
     if (!existencia) throw new NotFoundException({ mensaje: 'Etiqueta no encontrada', codigo: 'INV_001' });
 
     const delta = dto.tipo === 'ENTRADA' ? dto.cantidad : -dto.cantidad;
-    await this.prisma.existencia.update({
-      where: { etiquetaId: dto.etiquetaId },
-      data: { stockActual: { increment: delta } },
-    });
+    if (delta < 0) await this.restarSiAlcanza(dto.etiquetaId, -delta);
+    else await this.prisma.existencia.update({ where: { etiquetaId: dto.etiquetaId }, data: { stockActual: { increment: delta } } });
 
     return this.prisma.movimientoInventario.create({
       data: {

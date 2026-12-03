@@ -19,7 +19,7 @@ import { IsString, IsArray, IsBoolean, IsOptional, IsIn,
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { ComandasService } from './comandas.service';
-import { sesionDelToken } from '../common/sesion';
+import { sesionDelToken, esTokenDeMesa } from '../common/sesion';
 import { ValoracionService } from '../valoracion/valoracion.service';
 
 // ── DTOs ─────────────────────────────────────────────────────
@@ -217,8 +217,17 @@ export class ComandasController {
 
   @Get('comandas/:id')
   @ApiOperation({ summary: 'Obtener comanda por ID' })
-  async getComanda(@Param('id') id: string) {
-    return { data: await this.comandasService.findById(id) };
+  async getComanda(@Param('id') id: string, @Headers('authorization') authorization?: string) {
+    const comanda = await this.comandasService.findById(id);
+    // La comanda lleva datos de salud: solo la ven el personal o la sesión de mesa que la creó (RNF11)
+    const sesion = sesionDelToken(authorization);
+    const esPersonal = !!sesion && ROLES_PERSONAL.includes(sesion.rol);
+    const token = authorization?.replace(/^Bearer\s+/i, '') ?? '';
+    const esSuMesa = esTokenDeMesa(authorization) && token.slice(-32) === comanda.sesionMesaId;
+    if (!esPersonal && !esSuMesa) {
+      throw new ForbiddenException({ mensaje: 'Esta comanda pertenece a otra mesa', codigo: 'CMD_027' });
+    }
+    return { data: comanda };
   }
 
   /** POST /api/v1/comandas/:id/cuenta — el comensal pide la cuenta (tras calificar u omitir) */

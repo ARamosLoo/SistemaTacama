@@ -139,7 +139,7 @@ export class MaridajeService {
     const argumentos = [
       `${e.nombre}${e.cepa ? ' · ' + e.cepa : ''}${e.anada ? ' · cosecha ' + e.anada : ''}`,
       e.descripcionEs,
-      e.notasDegust ? `Notas de cata: ${e.notasDegust}` : null,
+      e.notasDegust && e.notasDegust.trim() !== e.descripcionEs?.trim() ? `Notas de cata: ${e.notasDegust}` : null,
       regla?.motivo ? `Por qué marida con este plato: ${regla.motivo}` : e.maridajeGeneral ? `Marida bien con: ${e.maridajeGeneral}` : null,
       `Precio de la botella: S/ ${precio.toFixed(2)} (rango ${e.rangoPrecio.toLowerCase()}). Ofrezca también la copa si el comensal duda.`,
       'Producido por Viña Tacama, la bodega más antigua en actividad del Perú: cuéntelo al presentar la etiqueta.',

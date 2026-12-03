@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { io } from 'socket.io-client';
-import { api, nombreMesa } from '../lib/api';
+import { api, nombreMesa, leerSesion } from '../lib/api';
 import { ComandaCocina } from '../types';
 import { ChefHat, Clock, ShieldAlert, CheckCircle, Bell, Filter } from 'lucide-react';
 
@@ -64,13 +64,16 @@ export const CocinaKdsPage: React.FC = () => {
   useEffect(() => {
     cargar();
     // WebSocket de cocina: nuevas comandas, alertas de alérgenos y cambios de estado
-    const socket = io(`${import.meta.env.VITE_SOCKET_URL ?? ''}/cocina`, { query: { rol: 'cocina' } });
-    socket.on('connect', () => setConectado(true));
+    const socket = io(`${import.meta.env.VITE_SOCKET_URL ?? ''}/cocina`, { auth: { token: leerSesion()?.token } });
+    // Al reconectar se vuelve a leer todo: lo que llegó durante un microcorte no se pierde
+    socket.on('connect', () => { setConectado(true); cargar(); });
     socket.on('disconnect', () => setConectado(false));
     socket.on('cocina:nueva_comanda', cargar);
     socket.on('cocina:estado_cambiado', cargar);
     const minutos = setInterval(() => setTick((t) => t + 1), 60000);
-    const respaldo = setInterval(cargar, 15000);
+    // Sin WebSocket se consulta cada 2 s (RNF: la comanda debe verse en 2 s); con él, cada 15 s de respaldo
+    let vueltas = 0;
+    const respaldo = setInterval(() => { if (!socket.connected || ++vueltas % 8 === 0) cargar(); }, 2000);
     return () => { socket.close(); clearInterval(minutos); clearInterval(respaldo); };
   }, [cargar]);
 

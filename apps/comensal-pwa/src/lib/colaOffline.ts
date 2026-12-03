@@ -4,6 +4,7 @@ const CLAVE = 'tacama.cola.pedido';
 export interface PedidoEnCola {
   cuerpo: Record<string, unknown>; // cuerpo de POST /comandas
   codigos: string[]; // alérgenos declarados
+  consentimiento?: boolean; // RN09: conservar o no las alergias al terminar
   claveComanda: string; // dónde recordar la comanda en este dispositivo
   comandaId?: string; // ya creada en el servidor (por si la red cayó a mitad del envío)
   restriccionesOk?: boolean;

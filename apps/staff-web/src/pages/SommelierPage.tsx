@@ -15,6 +15,7 @@ export const SommelierPage: React.FC = () => {
   const [nuevoVino, setNuevoVino] = useState<string>('');
   const [nuevaExplicacion, setNuevaExplicacion] = useState<string>('');
   const [afinidad, setAfinidad] = useState<number>(95);
+  const [segmento, setSegmento] = useState<string>('');
 
   const cargar = useCallback(async () => {
     try {
@@ -39,6 +40,7 @@ export const SommelierPage: React.FC = () => {
           linea: lineaPorId.get(r.etiquetaId) ?? r.etiqueta?.tipo ?? '',
           afinidad: r.puntaje * 10,
           explicacion: r.motivo ?? '',
+          segmento: r.segmento ?? null,
           creadoPor: r.creadaPor ?? 'Sommelier Tacama',
         })),
       );
@@ -50,15 +52,26 @@ export const SommelierPage: React.FC = () => {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  // RN13: cambia el segmento de una regla existente ('' = todos los comensales)
+  const cambiarSegmento = async (id: string, valor: string) => {
+    try {
+      await api(`/reglas-maridaje/${id}`, { method: 'PATCH', body: { segmento: valor || null } });
+      await cargar();
+    } catch (err: any) {
+      setError(err.message ?? 'No se pudo cambiar el segmento');
+    }
+  };
+
   const handleCrearRegla = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await api('/reglas-maridaje', {
         method: 'POST',
-        body: { platoId: nuevoPlato, etiquetaId: nuevoVino, puntaje: Math.round(afinidad / 10), motivo: nuevaExplicacion },
+        body: { platoId: nuevoPlato, etiquetaId: nuevoVino, puntaje: Math.round(afinidad / 10), motivo: nuevaExplicacion, ...(segmento ? { segmento } : {}) },
       });
       setModalNuevo(false);
       setNuevaExplicacion('');
+      setSegmento('');
       setError(null);
       await cargar();
     } catch (err: any) {
@@ -106,6 +119,7 @@ export const SommelierPage: React.FC = () => {
                 <th className="p-4">Etiqueta Tacama</th>
                 <th className="p-4">Línea</th>
                 <th className="p-4 text-center">Afinidad</th>
+                <th className="p-4">Segmento</th>
                 <th className="p-4">Fundamentación del Sommelier</th>
                 <th className="p-4">Autor</th>
               </tr>
@@ -120,6 +134,13 @@ export const SommelierPage: React.FC = () => {
                     <span className="inline-flex items-center space-x-1 bg-amber-500/15 text-amber-700 px-2 py-0.5 rounded-full font-bold">
                       <span>{reg.afinidad}%</span>
                     </span>
+                  </td>
+                  <td data-label="Segmento" className="p-4">
+                    <select value={reg.segmento ?? ''} onChange={(e) => cambiarSegmento(reg.id, e.target.value)} aria-label={`Segmento de la regla ${reg.platoNombre}`} className="bg-stone-100 border border-stone-200 rounded-lg p-1.5 text-xs">
+                      <option value="">Todos</option>
+                      <option value="NACIONAL">Nacional</option>
+                      <option value="EXTRANJERO">Extranjero</option>
+                    </select>
                   </td>
                   <td data-label="Fundamentación" className="p-4 text-stone-700 italic max-w-md">
                     "{reg.explicacion}"
@@ -152,6 +173,15 @@ export const SommelierPage: React.FC = () => {
                 <label className="text-stone-700 font-semibold block mb-1">Etiqueta o Pisco Tacama</label>
                 <select value={nuevoVino} onChange={(e) => setNuevoVino(e.target.value)} className="w-full bg-stone-100 border border-stone-200 rounded-xl p-2.5 text-stone-800 focus:outline-none focus:border-amber-500" required>
                   {etiquetasCat.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-stone-700 font-semibold block mb-1" htmlFor="segmento-regla">Segmento de comensal</label>
+                <select id="segmento-regla" value={segmento} onChange={(e) => setSegmento(e.target.value)} className="w-full bg-stone-100 border border-stone-200 rounded-xl p-2.5 text-stone-800 focus:outline-none focus:border-amber-500">
+                  <option value="">Todos</option>
+                  <option value="NACIONAL">Nacional</option>
+                  <option value="EXTRANJERO">Extranjero</option>
                 </select>
               </div>
 

@@ -20,7 +20,7 @@ import { Rol } from '../../generated/client';
 
 const SALT_ROUNDS = 12;
 // Roles que puede asignar el administrador desde el portal
-const ROLES_PERMITIDOS: Rol[] = ['ADMINISTRADOR', 'JEFE_SALON', 'MOZO', 'COCINA', 'SOMMELIER', 'ALMACEN'];
+const ROLES_PERMITIDOS: Rol[] = ['ADMINISTRADOR', 'JEFE_SALON', 'MOZO', 'COCINA', 'SOMMELIER', 'ALMACEN', 'ANFITRION', 'CAJA'];
 // bcrypt solo usa los primeros 72 caracteres: se limita a eso para que ninguna contraseña quede "medio ignorada"
 const REGLA_CLAVE = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
 const MENSAJE_CLAVE = 'La contraseña debe tener de 8 a 72 caracteres, con letras y números';
