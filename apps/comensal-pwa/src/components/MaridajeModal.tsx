@@ -100,6 +100,10 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
           ) : recomendaciones.length === 0 ? (
             <div className="py-8 text-center text-stone-500 text-sm">
               {t('marSinReglas')}
+              {/* La carta puede nombrar una etiqueta sin regla del sommelier: se muestra aquí para no contradecirla */}
+              {plato.maridajeTexto && (
+                <p className="mt-3 font-semibold text-stone-700">{t('marSugCarta')}: {plato.maridajeTexto}</p>
+              )}
             </div>
           ) : (
             recomendaciones.map((rec) => {
