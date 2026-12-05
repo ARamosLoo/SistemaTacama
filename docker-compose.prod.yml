@@ -148,6 +148,7 @@ services:
       PORT: "3003"
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=maridaje
       ANALITICA_SERVICE_URL: http://analitica-auditoria-service:3006
+      INVENTARIO_SERVICE_URL: http://inventario-service:3005
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
