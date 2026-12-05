@@ -10,6 +10,10 @@ export const PREFIJO_OTRO = 'OTRO:';
 export const MAX_OTROS = 6;
 export const MAX_LARGO_OTRO = 40;
 
+/** RF19: los alérgenos conocidos más los que administración agregó y ya usa algún plato de la carta. */
+export const codigosDeclarables = (base: string[], catalogo: { codigo: string }[]): string[] =>
+  [...new Set([...base, ...catalogo.map((a) => a.codigo)])];
+
 export const esOtro = (codigo: string) => codigo.startsWith(PREFIJO_OTRO);
 export const textoDeOtro = (codigo: string) => codigo.slice(PREFIJO_OTRO.length);
 export const textosOtros = (alergias: string[]) => alergias.filter(esOtro).map(textoDeOtro);

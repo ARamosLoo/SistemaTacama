@@ -498,7 +498,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const t = (clave: ClaveTexto, vars?: Record<string, string | number>) => texto(idioma, clave, vars);
   const nombreComensal = (c: Comensal) => c.nombre.trim() || texto(idioma, 'comensalN', { n: comensales.indexOf(c) + 1 });
-  const nombreAlergeno = (codigo: string) => (esOtro(codigo) ? texto(idioma, 'alergiaOtro', { n: textoDeOtro(codigo) }) : ALERGENOS_NOMBRE[codigo]?.[idioma] ?? codigo);
+  const nombreAlergeno = (codigo: string) => (esOtro(codigo) ? texto(idioma, 'alergiaOtro', { n: textoDeOtro(codigo) }) : ALERGENOS_NOMBRE[codigo]?.[idioma] ?? alergenosCatalogo.find((a) => a.codigo === codigo)?.nombre ?? codigo);
   const mesa =
     mesaEstado === 'ok' ? `${texto(idioma, 'mesa')} ${String(mesaNumero).padStart(2, '0')}` : texto(idioma, mesaEstado === 'error' ? 'mesaSinConexion' : 'mesaConectando');
   const recomendados =
@@ -678,7 +678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const com = comensales.find((c) => c.id === i.comensalId);
       const partes: string[] = [];
       if (varios && com) partes.push(nombreComensal(com));
-      if (com && com.alergias.length) partes.push('ALERGIA: ' + com.alergias.map((a) => (esOtro(a) ? 'OTRA: ' + textoDeOtro(a) : ALERGENOS_NOMBRE[a]?.es ?? a)).join(', '));
+      if (com && com.alergias.length) partes.push('ALERGIA: ' + com.alergias.map((a) => (esOtro(a) ? 'OTRA: ' + textoDeOtro(a) : ALERGENOS_NOMBRE[a]?.es ?? nombreAlergeno(a))).join(', '));
       if (i.notas) partes.push(i.notas);
       const pers = notaPersonalizacion({ sin: i.sin, sinAlergia: i.sinAlergia, pedido: i.pedido });
       if (pers) partes.push(pers);

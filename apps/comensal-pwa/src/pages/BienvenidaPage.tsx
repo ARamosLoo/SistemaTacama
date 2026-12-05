@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { OtrasAlergias } from '../components/OtrasAlergias';
-import { excluyeProteina } from '../lib/alergias';
+import { excluyeProteina, codigosDeclarables } from '../lib/alergias';
 import { useApp } from '../context/AppContext';
 import { MarcaTambo } from '../components/Logo';
 import { ClaveTexto, ALERGENOS_NOMBRE } from '../lib/i18n';
@@ -81,7 +81,7 @@ interface FormularioProps {
 
 /** Formulario de alergias y gustos de UN comensal. */
 const FormularioComensal: React.FC<FormularioProps> = ({ multi, indice, total, esUltimo }) => {
-  const { guardarPerfil, perfil, momento, setMomento, setMostrarRecomendacion, alergiasDeclaradas, setAlergiasDeclaradas, nombreAlergeno, comensales, avanzarComensal, retrocederComensal, reiniciarMesa, mesaConfigurada, terminarConfiguracion, renombrarComensal, t } = useApp();
+  const { guardarPerfil, perfil, momento, setMomento, setMostrarRecomendacion, alergiasDeclaradas, setAlergiasDeclaradas, nombreAlergeno, alergenosCatalogo, comensales, avanzarComensal, retrocederComensal, reiniciarMesa, mesaConfigurada, terminarConfiguracion, renombrarComensal, t } = useApp();
   const sigueOtro = multi && !esUltimo; // falta configurar a otro comensal después de este
   const [paso, setPaso] = useState<'origen' | 'gustos'>(perfil ? 'gustos' : 'origen');
   const [origen, setOrigen] = useState<Origen | null>(perfil?.origen ?? null);
@@ -335,7 +335,7 @@ const FormularioComensal: React.FC<FormularioProps> = ({ multi, indice, total, e
               <div id="q-alergias" className={`space-y-2 rounded-2xl ${errorAlergias ? 'ring-2 ring-rose-300 p-3' : ''}`}>
                 <Pregunta titulo={t('qAlergias')} obligatoria={true}>
                   <Chip activo={sinAlergias} onClick={marcarSinAlergias}>{t('ningunaAlergia')}</Chip>
-                  {CODIGOS_ALERGENO.filter((c) => !(esNino && c === 'SULFITOS')).map((c) => (
+                  {codigosDeclarables(CODIGOS_ALERGENO, alergenosCatalogo).filter((c) => !(esNino && c === 'SULFITOS')).map((c) => (
                     <Chip key={c} activo={alergias.includes(c)} onClick={() => toggleAlergia(c)}>{nombreAlergeno(c)}</Chip>
                   ))}
                   <OtrasAlergias alergias={alergias} onCambio={cambiarOtros} />

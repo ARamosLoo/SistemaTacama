@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Modal } from './Modal';
 import { ALERGENOS_NOMBRE } from '../lib/i18n';
+import { codigosDeclarables } from '../lib/alergias';
 import { ShieldAlert, X, Check, AlertCircle } from 'lucide-react';
 import { OtrasAlergias } from './OtrasAlergias';
 
@@ -12,6 +13,7 @@ export const AlergenosModal: React.FC = () => {
     modalAlergenosAbierto,
     setModalAlergenosAbierto,
     nombreAlergeno,
+    alergenosCatalogo,
     perfil,
     comensales,
     activoIdx,
@@ -19,7 +21,7 @@ export const AlergenosModal: React.FC = () => {
     nombreComensal,
     t,
   } = useApp();
-  const ALERGENOS_DISPONIBLES = Object.keys(ALERGENOS_NOMBRE).filter((c) => !(perfil?.esNino && c === 'SULFITOS')); // a los niños no se les ofrece vino
+  const ALERGENOS_DISPONIBLES = codigosDeclarables(Object.keys(ALERGENOS_NOMBRE), alergenosCatalogo).filter((c) => !(perfil?.esNino && c === 'SULFITOS')); // a los niños no se les ofrece vino
   const varios = comensales.length > 1;
 
   const [seleccionadas, setSeleccionadas] = useState<string[]>(alergiasDeclaradas);
@@ -126,7 +128,7 @@ export const AlergenosModal: React.FC = () => {
               >
                 <span className="text-xs">{nombreAlergeno(alergeno)}</span>
                 <div
-                  className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${
+                  className={`w-4 h-4 shrink-0 ml-2 rounded flex items-center justify-center transition-colors ${
                     isSelected ? 'bg-rose-600 text-white' : 'border border-stone-300'
                   }`}
                 >

@@ -1,3 +1,4 @@
+import { codigosDeclarables } from '../src/lib/alergias';
 /** Pruebas unitarias de la PWA del comensal: alergias, notas para cocina, textos en 5 idiomas, stock y cola sin conexión (RNF14). */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { otrosDesdeTexto, conflictosDe, contieneAlergia, excluyeProteina, esOtro, normalizar } from '../src/lib/alergias';
@@ -110,5 +111,11 @@ describe('RNF14 · cola de pedidos sin conexión', () => {
   it('un contenido dañado se ignora', () => {
     localStorage.setItem('tacama.cola.pedido', '{no es json');
     expect(leerCola()).toBeNull();
+  });
+});
+
+describe('RF19 · alérgeno agregado por administración', () => {
+  it('se ofrece en la declaración sin repetir los conocidos', () => {
+    expect(codigosDeclarables(['GLUTEN'], [{ codigo: 'GLUTEN' }, { codigo: 'NUEVO' }])).toEqual(['GLUTEN', 'NUEVO']);
   });
 });
