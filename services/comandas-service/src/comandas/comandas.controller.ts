@@ -107,7 +107,9 @@ function rolDelToken(authorization?: string): string | null {
 const ROLES_QUE_COBRAN = ['MOZO', 'JEFE_SALON', 'ADMINISTRADOR', 'CAJA'];
 /** RN02: quienes pueden aprobar la preparación de platos con alérgenos declarados (el chef y su cocina) */
 const ROLES_CHEF = ['COCINA', 'ADMINISTRADOR'];
-/** Personal con sesión válida: consulta y anulación de comandas (no el comensal) */
+/** Quien puede anular una comanda completa (el comensal solo cambia sus platos, en los primeros 5 minutos) */
+const ROLES_QUE_ANULAN = ['JEFE_SALON', 'ADMINISTRADOR'];
+/** Personal con sesión válida: consulta de comandas (no el comensal) */
 const ROLES_PERSONAL = ['MOZO', 'JEFE_SALON', 'ADMINISTRADOR', 'CAJA', 'COCINA', 'SOMMELIER', 'ALMACEN', 'ANFITRION'];
 
 export class CambiarItemDto {
@@ -198,8 +200,8 @@ export class ComandasController {
     @Headers('authorization') authorization?: string,
   ) {
     const sesion = sesionDelToken(authorization);
-    if (!sesion || !ROLES_PERSONAL.includes(sesion.rol)) {
-      throw new ForbiddenException({ mensaje: 'Solo el personal puede anular una comanda completa', codigo: 'CMD_011' });
+    if (!sesion || !ROLES_QUE_ANULAN.includes(sesion.rol)) {
+      throw new ForbiddenException({ mensaje: 'Solo el jefe de salón o el administrador pueden anular una comanda completa', codigo: 'CMD_011' });
     }
     return { data: await this.comandasService.anular(id, motivo ?? 'Anulación solicitada', sesion) };
   }
