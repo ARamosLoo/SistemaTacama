@@ -10,9 +10,10 @@
 
 import {
   Injectable, BadRequestException, NotFoundException,
-  ForbiddenException, ConflictException, Logger,
+  ForbiddenException, ConflictException, ServiceUnavailableException, Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { valorarItem, ItemAValorar, PlatoCarta, EtiquetaBodega } from './precios';
 import { RabbitMQProducer } from '../eventos/rabbitmq.producer';
 import { CocinaGateway } from '../gateway/cocina.gateway';
 import { SesionPersonal, claveDeServicio, CABECERA_SERVICIO } from '../common/sesion';
@@ -116,7 +117,9 @@ export class ComandasService {
       });
     }
 
-    const total = dto.items.reduce(
+    // El precio y el nombre se toman de la carta: lo que envía el celular solo se comprueba
+    const items = await this.valorarConCarta(dto.items);
+    const total = items.reduce(
       (acc, i) => acc + i.precioUnit * i.cantidad, 0,
     );
 
@@ -139,7 +142,7 @@ export class ComandasService {
         conflictoAlergeno: conflictos.length ? conflictos.join(',') : null,
         conflictoConfirmadoComensal: conflictos.length > 0,
         items: {
-          create: dto.items.map((i) => ({
+          create: items.map((i) => ({
             platoId:       i.platoId,
             platoNombre:   i.platoNombre,
             cantidad:      i.cantidad,
@@ -240,6 +243,44 @@ export class ComandasService {
 
     this.logger.log(`Comanda confirmada: ${id} → evento publicado`);
     return confirmada;
+  }
+
+  // Última lectura correcta de la carta y la bodega: se usa solo si el otro servicio no responde
+  private copiaCarta?: PlatoCarta[];
+  private copiaBodega?: EtiquetaBodega[];
+
+  private async leerLista<T>(url: string): Promise<T[] | null> {
+    try {
+      const r = await fetch(url, { headers: { 'Accept-Language': 'es' }, signal: AbortSignal.timeout(3000) });
+      const j: any = r.ok ? await r.json() : null;
+      return Array.isArray(j?.data) ? (j.data as T[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async preciosDeCarta(conPlatos: boolean, conEtiquetas: boolean): Promise<{ platos: PlatoCarta[]; etiquetas: EtiquetaBodega[] }> {
+    const [carta, bodega] = await Promise.all([
+      conPlatos ? this.leerLista<PlatoCarta>(`${process.env.CATALOGO_URL ?? 'http://localhost:3002/api/v1'}/carta`) : null,
+      conEtiquetas ? this.leerLista<EtiquetaBodega>(`${process.env.MARIDAJE_URL ?? 'http://localhost:3003/api/v1'}/etiquetas`) : null,
+    ]);
+    this.copiaCarta = carta ?? this.copiaCarta;
+    this.copiaBodega = bodega ?? this.copiaBodega;
+    if ((conPlatos && !this.copiaCarta) || (conEtiquetas && !this.copiaBodega)) {
+      throw new ServiceUnavailableException({ mensaje: 'No se pudo verificar el precio con la carta. Intente de nuevo en un momento', codigo: 'CMD_029' });
+    }
+    return { platos: this.copiaCarta ?? [], etiquetas: this.copiaBodega ?? [] };
+  }
+
+  private async valorarConCarta<T extends ItemAValorar>(items: T[]): Promise<T[]> {
+    const { platos, etiquetas } = await this.preciosDeCarta(items.some((i) => !i.etiquetaId), items.some((i) => !!i.etiquetaId));
+    return items.map((i) => {
+      const valorado = valorarItem(i, platos, etiquetas);
+      if (!valorado) {
+        throw new ConflictException({ mensaje: `El precio de «${i.platoNombre}» cambió o ya no está en la carta. Quítelo y vuelva a agregarlo`, codigo: 'CMD_028' });
+      }
+      return valorado;
+    });
   }
 
   private sinExistencias(nombre: string) {
@@ -604,20 +645,21 @@ export class ComandasService {
     if (item.etiquetaId) {
       throw new BadRequestException({ mensaje: 'Los vinos y piscos se anulan y se piden de nuevo', codigo: 'CMD_018' });
     }
+    const [nuevo] = await this.valorarConCarta([{ platoId: dto.platoId, platoNombre: dto.platoNombre, precioUnit: dto.precioUnit }]);
     await this.prisma.detalleComanda.update({
       where: { id: itemId },
       data: {
-        platoId: dto.platoId,
-        platoNombre: dto.platoNombre,
-        precioUnit: dto.precioUnit,
-        subtotal: dto.precioUnit * item.cantidad,
+        platoId: nuevo.platoId,
+        platoNombre: nuevo.platoNombre,
+        precioUnit: nuevo.precioUnit,
+        subtotal: nuevo.precioUnit * item.cantidad,
         notas: dto.notas ?? item.notas,
       },
     });
     const items = await this.prisma.detalleComanda.findMany({ where: { comandaId: id } });
     const total = items.reduce((acc, i) => acc + Number(i.subtotal), 0);
     const actualizada = await this.prisma.comanda.update({ where: { id }, data: { totalPEN: total, modificadaEn: new Date() }, include: { items: true } });
-    await this.auditarModificacion(comanda, 'CAMBIO_ITEM', `«${item.platoNombre}» cambiado por «${dto.platoNombre}»`, sesion);
+    await this.auditarModificacion(comanda, 'CAMBIO_ITEM', `«${item.platoNombre}» cambiado por «${nuevo.platoNombre}»`, sesion);
     this.cocinaGateway.emitirCambioEstado(id, 'COMANDA_MODIFICADA');
     return actualizada;
   }

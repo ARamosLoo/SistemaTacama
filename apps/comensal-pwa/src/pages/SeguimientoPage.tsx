@@ -13,7 +13,7 @@ interface SeguimientoPageProps {
 }
 
 export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onVolverACarta }) => {
-  const { comandaActivaId, estadoComanda, mesa, carrito, totalPEN, cuenta, comandaServidor, anularItem, platos, idioma, personalizarItemServidor, t, leerPedidosPrevios } = useApp();
+  const { comandaActivaId, estadoComanda, mesa, carrito, totalPEN, cuenta, comandaServidor, anularItem, platos, idioma, personalizarItemServidor, t, leerPedidosPrevios, pedidoEnCola } = useApp();
   const [previos, setPrevios] = useState<PedidoPrevio[]>([]);
   useEffect(() => { void leerPedidosPrevios().then(setPrevios); }, [comandaActivaId]);
   const [cambiando, setCambiando] = useState<ItemServidor | null>(null);
@@ -47,7 +47,8 @@ export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onV
   };
 
   const etapas = [
-    { estado: 'CONFIRMADA', label: t('e1'), desc: t('e1d') },
+    // RNF14: con el pedido en cola no se afirma que cocina ya lo tiene
+    { estado: 'CONFIRMADA', label: t(pedidoEnCola ? 'e0' : 'e1'), desc: t(pedidoEnCola ? 'e0d' : 'e1d') },
     { estado: 'EN_PREPARACION', label: t('e2'), desc: t('e2d') },
     { estado: 'LISTA', label: t('e3'), desc: t('e3d') },
     { estado: 'SERVIDA', label: t('e4'), desc: t('e4d') },
@@ -75,7 +76,7 @@ export const SeguimientoPage: React.FC<SeguimientoPageProps> = ({ onIrACsat, onV
           <span>{t('tiempoEst')}</span>
         </div>
         <h2 className="font-serif-tacama text-xl font-bold text-stone-900">
-          {t('estadoPedido')} #{comandaActivaId}
+          {t('estadoPedido')}{comandaActivaId ? ` #${comandaActivaId}` : ''}
         </h2>
         <p className="text-xs text-stone-500">{mesa}</p>
       </div>

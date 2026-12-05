@@ -15,7 +15,7 @@ import {
   ApiTags, ApiOperation, ApiParam, ApiBody, ApiResponse,
 } from '@nestjs/swagger';
 import { IsString, IsArray, IsBoolean, IsOptional, IsIn,
-         IsNumber, IsPositive, ValidateNested, ArrayMinSize, MinLength, MaxLength } from 'class-validator';
+         IsNumber, IsPositive, IsInt, Min, Max, ValidateNested, ArrayMinSize, MinLength, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { ComandasService } from './comandas.service';
@@ -39,7 +39,7 @@ class ItemDto {
   @ApiProperty() @IsString() platoId: string;
   @ApiProperty() @IsString() platoNombre: string;
   @ApiProperty() @IsNumber() @IsPositive() precioUnit: number;
-  @ApiProperty({ default: 1 }) @IsNumber() @IsPositive() cantidad: number;
+  @ApiProperty({ default: 1 }) @IsInt() @Min(1) @Max(100) cantidad: number;
   @ApiProperty({ required: false }) @IsOptional() @IsString() etiquetaId?: string;
   @ApiProperty({ required: false }) @IsOptional() @IsString() etiquetaNombre?: string;
   @ApiProperty({ required: false }) @IsOptional() @IsString() @MaxLength(600) notas?: string;

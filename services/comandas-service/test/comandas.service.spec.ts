@@ -4,6 +4,9 @@
  */
 import { ComandasService, VENTANA_CAMBIO_MS } from '../src/comandas/comandas.service';
 
+const PLATOS = [{ id: 'p1', nombre: 'Lomo', precioBase: 30 }];
+const ETIQUETAS = [{ id: 'e-1', codigoInterno: 'VIN-BL-001', nombre: 'Blanco', tipo: 'VINO_BLANCO', precioLista: 30 }];
+
 function crearServicio() {
   const prisma: any = {
     comanda: { findUnique: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
@@ -13,7 +16,9 @@ function crearServicio() {
   };
   const mq = { publicar: jest.fn().mockResolvedValue(undefined) };
   const gateway = { emitirNuevaComanda: jest.fn(), emitirCambioEstado: jest.fn() };
-  return { svc: new ComandasService(prisma, mq as any, gateway as any), prisma, mq, gateway };
+  const svc = new ComandasService(prisma, mq as any, gateway as any);
+  (svc as any).preciosDeCarta = jest.fn().mockResolvedValue({ platos: PLATOS, etiquetas: ETIQUETAS });
+  return { svc, prisma, mq, gateway };
 }
 const codigoDe = async (p: Promise<unknown>) => {
   try { await p; return null; } catch (e: any) { return e?.response?.codigo ?? e?.message; }
@@ -355,5 +360,36 @@ describe('Reintentos del pedido (idempotencia, RNF14)', () => {
     const { svc, prisma } = crearServicio();
     prisma.comanda.findUnique.mockResolvedValue({ id: 'c1', estado: 'ANULADA', confirmadaEn: new Date(), alergiasDeclaradas: true, items: [], restricciones: [] });
     expect(await codigoDe(svc.confirmar('c1'))).toBe('CMD_003');
+  });
+});
+
+describe('El precio lo fija la carta, no el celular', () => {
+  const pedir = (extra: object, mas: object = {}) => {
+    const { svc, prisma } = crearServicio();
+    prisma.comanda.create.mockResolvedValue({ id: 'c1', items: [] });
+    return { prisma, r: svc.crear({ mesaId: 'm1', sesionMesaId: 's', items: [item(extra)], ...mas }) };
+  };
+  it('rechaza un plato con un precio distinto al de la carta (CMD_028)', async () => {
+    const { prisma, r } = pedir({ precioUnit: 1 });
+    expect(await codigoDe(r)).toBe('CMD_028');
+    expect(prisma.comanda.create).not.toHaveBeenCalled();
+  });
+  it('rechaza un plato que no está en la carta', async () => {
+    expect(await codigoDe(pedir({ platoId: 'otro' }).r)).toBe('CMD_028');
+  });
+  it('usa el nombre de la carta: no se puede pagar un plato y pedir otro', async () => {
+    const { prisma, r } = pedir({ platoNombre: 'Parrilla familiar', cantidad: 2 });
+    await r;
+    const { data } = prisma.comanda.create.mock.calls[0][0];
+    expect(data.items.create[0].platoNombre).toBe('Lomo');
+    expect(data.totalPEN).toBe(60);
+  });
+  it('el precio de una bebida decide si es copa o botella', async () => {
+    const { prisma, r } = pedir({ etiquetaId: 'VIN-BL-001', platoNombre: 'Blanco (Botella)', precioUnit: 8 }, { mayorEdad: true });
+    await r;
+    expect(prisma.comanda.create.mock.calls[0][0].data.items.create[0].etiquetaNombre).toBe('Blanco (Copa)');
+  });
+  it('rechaza una botella a un precio inventado (CMD_028)', async () => {
+    expect(await codigoDe(pedir({ etiquetaId: 'VIN-BL-001', precioUnit: 1 }, { mayorEdad: true }).r)).toBe('CMD_028');
   });
 });
