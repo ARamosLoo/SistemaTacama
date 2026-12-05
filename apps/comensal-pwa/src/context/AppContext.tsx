@@ -10,7 +10,8 @@ import { recomendarPlatos, armarMenuRecomendado, armarMenuPopular, PlatoRecomend
 import { texto, ClaveTexto, Idioma, detectarIdioma, ALERGENOS_NOMBRE } from '../lib/i18n';
 import { esOtro, textoDeOtro, textosOtros, soloCodigosDeAlergeno } from '../lib/alergias';
 import { leerSesionLocal, guardarSesionLocal, leerJsonSesion } from '../lib/almacen';
-import { PedidoEnCola, leerCola, guardarCola, borrarCola } from '../lib/colaOffline';
+import { PedidoEnCola, leerCola, guardarCola, borrarCola, recuperarCola } from '../lib/colaOffline';
+import { conCopia } from '../lib/bd';
 import { Personalizacion, hayPersonalizacion, notaPersonalizacion, notasSinPersonalizacion, unirNotas } from '../lib/personalizar';
 
 // La línea del carrito se identifica con "plato::comensal" y, si el mismo plato se pide con otra personalización, "#sufijo"
@@ -60,6 +61,7 @@ interface AppContextType {
   etiquetas: EtiquetaTacama[];
   cargandoCarta: boolean;
   errorCarta: string | null;
+  cartaDeCopia: boolean;
   carrito: ItemCarrito[];
   agregarAlCarrito: (item: Omit<ItemCarrito, 'cantidad'>, cantidad?: number) => void;
   eliminarDelCarrito: (id: string) => void;
@@ -262,6 +264,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [etiquetas, setEtiquetas] = useState<EtiquetaTacama[]>([]);
   const [cargandoCarta, setCargandoCarta] = useState<boolean>(true);
   const [errorCarta, setErrorCarta] = useState<string | null>(null);
+  const [cartaDeCopia, setCartaDeCopia] = useState<boolean>(false);
+  useEffect(() => { void recuperarCola().then((hay) => { if (hay) setPedidoEnCola(true); }); }, []);
   const comandaRef = useRef<string | null>(null);
   // El pedido activo se recuerda en sessionStorage (por mesa): si se recarga la página, el seguimiento no se pierde
   const claveComanda = 'tacama.comanda:' + qr;
@@ -291,7 +295,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ── Carta localizada (RF02: Accept-Language). Se vuelve a leer cada 45 s: lo que administración marca como agotado se actualiza solo ──
   const cargarCarta = useCallback(async (): Promise<Plato[]> => {
-    const { data } = await api<{ data: any[] }>('/carta', { idioma });
+    const { datos: data, deCopia } = await conCopia(`carta:${idioma}`, async () => (await api<{ data: any[] }>('/carta', { idioma })).data);
+    setCartaDeCopia(deCopia);
     const catalogo = new Map<string, Alergeno>();
     const lista = data.map((p) => {
       (p.alergenos ?? []).forEach((a: any) => catalogo.set(a.codigo, { codigo: a.codigo, nombre: a.nombre }));
@@ -338,9 +343,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ── Catálogo de etiquetas + stock en tiempo real ────────────
   const cargarEtiquetas = useCallback(async () => {
     try {
-      const [{ data: etq }, { data: stock }] = await Promise.all([
-        api<{ data: any[] }>('/etiquetas'),
-        api<{ data: any[] }>('/existencias/todas'),
+      const [{ datos: etq }, { datos: stock }] = await Promise.all([
+        conCopia('etiquetas', async () => (await api<{ data: any[] }>('/etiquetas')).data),
+        conCopia('existencias', async () => (await api<{ data: any[] }>('/existencias/todas')).data),
       ]);
       const stockPorSku = new Map<string, any>(stock.map((s) => [s.sku, s]));
       const lista: EtiquetaTacama[] = etq.map((e) => {
@@ -772,7 +777,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         comensales, activoIdx, mesaConfigurada, iniciarMesa, seleccionarComensal, avanzarComensal, retrocederComensal, terminosAceptados, aceptarTerminos, aviso, cambiarTamanoGrupo, reiniciarMesa, terminarConfiguracion,
         renombrarComensal, nombreComensal, reasignarItem,
         momento, setMomento, perfil, guardarPerfil, recomendados, menuRecomendado, mostrarRecomendacion, setMostrarRecomendacion, t, nombreAlergeno,
-        modalAlergenosAbierto, setModalAlergenosAbierto, platos, etiquetas, cargandoCarta, errorCarta,
+        modalAlergenosAbierto, setModalAlergenosAbierto, platos, etiquetas, cargandoCarta, errorCarta, cartaDeCopia,
         carrito, agregarAlCarrito, eliminarDelCarrito, actualizarCantidad, limpiarCarrito, totalPEN,
         comandaActivaId, estadoComanda, confirmarComanda, obtenerMaridajes, registrarRespuestaMaridaje, eliminarDatosSalud, leerPedidosPrevios, pedidoEnCola, errorCola, csatEnviado, enviarCsat, cuenta, solicitarCuenta,
         comandaServidor, anularItem, cambiarItem, itemAgotado, avisoStock, personalizarItem, personalizarItemServidor,

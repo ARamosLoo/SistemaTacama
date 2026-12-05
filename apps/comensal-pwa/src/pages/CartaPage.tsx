@@ -12,7 +12,7 @@ import { Search, Wine, SlidersHorizontal, Users } from 'lucide-react';
 const GRUPO_BEBIDAS = ['BEBIDAS', 'CAFE', 'INFUSIONES'];
 
 export const CartaPage: React.FC<{ onEditarGustos: () => void }> = ({ onEditarGustos }) => {
-  const { platos: todosLosPlatos, etiquetas, agregarAlCarrito, cargandoCarta, errorCarta, idioma, recomendados, perfil, momento, setMomento, comensales, activoIdx, seleccionarComensal, nombreComensal, setMostrarRecomendacion, avisoStock, alergiasDeclaradas, t } = useApp();
+  const { platos: todosLosPlatos, etiquetas, agregarAlCarrito, cargandoCarta, errorCarta, cartaDeCopia, idioma, recomendados, perfil, momento, setMomento, comensales, activoIdx, seleccionarComensal, nombreComensal, setMostrarRecomendacion, avisoStock, alergiasDeclaradas, t } = useApp();
   // La carta se segmenta por momento del día: solo se muestran los platos de desayuno o de almuerzo
   const platos = todosLosPlatos.filter((p) => p.momentos.includes(momento.toUpperCase()));
   const [categoriaActiva, setCategoriaActiva] = useState<string>('TODOS');
@@ -282,6 +282,7 @@ export const CartaPage: React.FC<{ onEditarGustos: () => void }> = ({ onEditarGu
       ) : (
         <div className="space-y-8">
           {cargandoCarta && platos.length === 0 && <p className="text-sm text-stone-500 text-center py-10">{t('cargando')}</p>}
+          {cartaDeCopia && <p role="status" className="text-sm font-semibold text-amber-900 bg-amber-100 rounded-xl px-3 py-2 text-center">{t('cartaSinRed')}</p>}
           {errorCarta && platos.length === 0 && <p className="text-sm text-rose-700 text-center py-10">{errorCarta}</p>}
           {!cargandoCarta && platos.length > 0 && bloques.length === 0 && (
             <p className="text-sm text-stone-500 text-center py-10">{t('sinResultados')}</p>

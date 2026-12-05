@@ -96,12 +96,16 @@ export class RabbitMQConsumer implements OnModuleInit, OnModuleDestroy {
 
   /** RN06: descuenta stock de cada etiqueta seleccionada en la comanda */
   private async procesarConfirmada(evento: EventoComandaConfirmada) {
+    // Se suma por etiqueta: el descuento es único por comanda y etiqueta
+    const porEtiqueta = new Map<string, number>();
     for (const item of evento.items) {
       if (!item.etiquetaId) continue; // solo si hay etiqueta seleccionada
-
+      porEtiqueta.set(item.etiquetaId, (porEtiqueta.get(item.etiquetaId) ?? 0) + item.cantidad);
+    }
+    for (const [etiquetaId, cantidad] of porEtiqueta) {
       await this.existenciasService.descontarStock({
-        etiquetaId: item.etiquetaId,
-        cantidad:   item.cantidad,
+        etiquetaId,
+        cantidad,
         comandaId:  evento.comandaId,
         motivo:     `Comanda confirmada: ${evento.comandaId}`,
       });

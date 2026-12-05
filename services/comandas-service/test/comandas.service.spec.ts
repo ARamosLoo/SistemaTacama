@@ -145,6 +145,24 @@ describe('RN03 · existencias al confirmar', () => {
     await svc.confirmar('c1');
     expect(mq.publicar).toHaveBeenCalledWith('comanda.confirmada', expect.anything());
   });
+  it('reserva el stock al confirmar, con credencial de servicio', async () => {
+    const { svc, prisma, mq } = crearServicio();
+    (global as any).fetch = jest.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: { reservado: true } }) });
+    prisma.comanda.findUnique.mockResolvedValue(comandaConVino);
+    prisma.comanda.update.mockResolvedValue({ id: 'c1', mesaId: 'm1', totalPEN: 1, items: comandaConVino.items });
+    await svc.confirmar('c1');
+    expect((global as any).fetch).toHaveBeenCalledTimes(1);
+    expect((global as any).fetch).toHaveBeenCalledWith(expect.stringContaining('/existencias/reservas'), expect.objectContaining({ method: 'POST' }));
+    expect(mq.publicar).toHaveBeenCalledWith('comanda.confirmada', expect.anything());
+  });
+  it('si la reserva no alcanza, la comanda no se confirma (CMD_023)', async () => {
+    const { svc, prisma, mq } = crearServicio();
+    (global as any).fetch = jest.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ codigo: 'INV_002' }) });
+    prisma.comanda.findUnique.mockResolvedValue(comandaConVino);
+    expect(await codigoDe(svc.confirmar('c1'))).toBe('CMD_023');
+    expect(prisma.comanda.update).not.toHaveBeenCalled();
+    expect(mq.publicar).not.toHaveBeenCalled();
+  });
   it('si el inventario no responde no bloquea el pedido', async () => {
     const { svc, prisma, mq } = crearServicio();
     (global as any).fetch = jest.fn().mockRejectedValue(new Error('sin red'));

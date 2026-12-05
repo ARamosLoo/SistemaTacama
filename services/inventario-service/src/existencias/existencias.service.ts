@@ -166,6 +166,40 @@ export class ExistenciasService {
     }
   }
 
+  /**
+   * RN03/RN06: aparta las botellas en el momento de confirmar la comanda, en una sola transacción.
+   * Así una segunda comanda ya ve el stock descontado y no puede confirmarse sin existencias.
+   * Es idempotente por comanda y etiqueta: un reintento no descuenta dos veces.
+   */
+  async reservar(dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[] }) {
+    const porEtiqueta = new Map<string, number>();
+    for (const i of dto.items) {
+      const id = await this.resolverEtiquetaId(i.etiquetaId);
+      porEtiqueta.set(id, (porEtiqueta.get(id) ?? 0) + i.cantidad);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // Orden fijo: dos comandas con las mismas etiquetas no se bloquean entre sí
+      for (const [etiquetaId, cantidad] of [...porEtiqueta].sort(([a], [b]) => a.localeCompare(b))) {
+        // Bloquea la fila antes de mirar si esta comanda ya la había reservado
+        const fila = await tx.existencia.updateMany({ where: { etiquetaId }, data: { stockActual: { increment: 0 } } });
+        if (fila.count === 0) continue; // etiqueta que no está en inventario: no se controla
+        const previa = await tx.movimientoInventario.findFirst({ where: { comandaId: dto.comandaId, etiquetaId, tipo: 'SALIDA' } });
+        if (previa) continue;
+        const r = await tx.existencia.updateMany({
+          where: { etiquetaId, stockActual: { gte: cantidad }, etiqueta: { activa: true } },
+          data: { stockActual: { decrement: cantidad } },
+        });
+        if (r.count === 0) {
+          throw new BadRequestException({ mensaje: 'Stock insuficiente para completar el pedido', codigo: 'INV_002', etiquetaId });
+        }
+        await tx.movimientoInventario.create({
+          data: { etiquetaId, tipo: 'SALIDA', cantidad: -cantidad, comandaId: dto.comandaId, motivo: `Comanda confirmada: ${dto.comandaId}` },
+        });
+      }
+    });
+    return { reservado: true };
+  }
+
   /** RN06: descuenta stock al confirmar comanda */
   async descontarStock(dto: {
     etiquetaId: string;
@@ -184,6 +218,12 @@ export class ExistenciasService {
       this.logger.warn(`Etiqueta ${dto.etiquetaId} no encontrada en inventario`);
       return;
     }
+
+    // Ya se apartó al confirmar (reservar) o el evento llegó repetido
+    const previa = await this.prisma.movimientoInventario.findFirst({
+      where: { comandaId: dto.comandaId, etiquetaId: dto.etiquetaId, tipo: 'SALIDA' },
+    });
+    if (previa) return;
 
     if (existencia.stockActual < dto.cantidad) {
       throw new BadRequestException({ mensaje: 'Stock insuficiente para completar el pedido', codigo: 'INV_002' });

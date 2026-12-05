@@ -54,6 +54,18 @@ export class ExistenciasController {
     return { data: await this.existenciasService.consultar(etiquetaId) };
   }
 
+  @Post('reservas')
+  @ApiOperation({ summary: 'Apartar stock al confirmar una comanda (solo servicio de comandas)' })
+  async reservar(@Body() dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[] }, @Headers('x-clave-servicio') clave?: string) {
+    if (!esServicioInterno(clave)) {
+      throw new ForbiddenException({ mensaje: 'Se requiere credencial de servicio', codigo: 'INV_007' });
+    }
+    const valido = typeof dto?.comandaId === 'string' && Array.isArray(dto.items) && dto.items.length > 0
+      && dto.items.every((i) => typeof i?.etiquetaId === 'string' && Number.isInteger(i.cantidad) && i.cantidad > 0 && i.cantidad <= 10000);
+    if (!valido) throw new BadRequestException({ mensaje: 'Reserva no válida', codigo: 'INV_008' });
+    return { data: await this.existenciasService.reservar(dto) };
+  }
+
   @Post('movimientos')
   @ApiOperation({ summary: 'Registrar movimiento manual (almacén)' })
   @ApiBody({

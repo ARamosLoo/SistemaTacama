@@ -1,4 +1,6 @@
 // RNF14: pedido guardado en el dispositivo cuando no hay red; se envía solo al volver la conexión.
+import { guardarEnBd, leerDeBd, borrarDeBd } from './bd';
+
 const CLAVE = 'tacama.cola.pedido';
 
 export interface PedidoEnCola {
@@ -15,5 +17,19 @@ export interface PedidoEnCola {
 export const leerCola = (): PedidoEnCola | null => {
   try { const t = localStorage.getItem(CLAVE); return t ? (JSON.parse(t) as PedidoEnCola) : null; } catch { return null; }
 };
-export const guardarCola = (p: PedidoEnCola) => { try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch { /* sin almacenamiento */ } };
-export const borrarCola = () => { try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ } };
+export const guardarCola = (p: PedidoEnCola) => {
+  try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch { /* sin almacenamiento */ }
+  void guardarEnBd(CLAVE, p);
+};
+export const borrarCola = () => {
+  try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
+  void borrarDeBd(CLAVE);
+};
+/** Recupera desde IndexedDB un pedido en cola que ya no esté en localStorage. true si hay pedido pendiente. */
+export const recuperarCola = async (): Promise<boolean> => {
+  if (leerCola()) return true;
+  const p = await leerDeBd<PedidoEnCola>(CLAVE);
+  if (!p) return false;
+  try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch { return false; }
+  return true;
+};

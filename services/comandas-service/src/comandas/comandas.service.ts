@@ -182,14 +182,12 @@ export class ComandasService {
       throw new ForbiddenException({ mensaje: 'Solo se puede confirmar una comanda en estado BORRADOR', codigo: 'CMD_003' });
     }
 
-    // RN03: la etiqueta debe seguir teniendo existencia al momento de confirmar (si el inventario no responde, no se bloquea)
-    for (const i of comanda.items.filter((x) => x.etiquetaId)) {
-      const disponible = await this.stockDisponible(i.etiquetaId!);
-      if (disponible !== null && disponible < i.cantidad) {
-        throw new ConflictException({
-          mensaje: `No hay existencias suficientes de ${i.etiquetaNombre ?? i.platoNombre}. Retíralo del pedido (RN03)`,
-          codigo: 'CMD_023',
-        });
+    // RN03: las botellas se apartan al confirmar; si no se pudo reservar, al menos se consulta la existencia
+    const conEtiqueta = comanda.items.filter((x) => x.etiquetaId);
+    if (conEtiqueta.length && !(await this.reservarStock(id, conEtiqueta))) {
+      for (const i of conEtiqueta) {
+        const disponible = await this.stockDisponible(i.etiquetaId!);
+        if (disponible !== null && disponible < i.cantidad) throw this.sinExistencias(i.etiquetaNombre ?? i.platoNombre);
       }
     }
 
@@ -242,6 +240,37 @@ export class ComandasService {
 
     this.logger.log(`Comanda confirmada: ${id} → evento publicado`);
     return confirmada;
+  }
+
+  private sinExistencias(nombre: string) {
+    return new ConflictException({
+      mensaje: `No hay existencias suficientes de ${nombre}. Retíralo del pedido (RN03)`,
+      codigo: 'CMD_023',
+    });
+  }
+
+  /** Aparta el stock en inventario. false si no se pudo reservar (sin respuesta); lanza CMD_023 si no alcanza. */
+  private async reservarStock(comandaId: string, items: { etiquetaId: string | null; etiquetaNombre?: string | null; platoNombre: string; cantidad: number }[]): Promise<boolean> {
+    let status = 0;
+    let cuerpo: any = null;
+    try {
+      const base = process.env.INVENTARIO_URL ?? 'http://localhost:3005/api/v1';
+      const r = await fetch(`${base}/existencias/reservas`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [CABECERA_SERVICIO]: claveDeServicio() },
+        body: JSON.stringify({ comandaId, items: items.map((i) => ({ etiquetaId: i.etiquetaId, cantidad: i.cantidad })) }),
+        signal: AbortSignal.timeout(3000),
+      });
+      status = r.status;
+      cuerpo = await r.json();
+    } catch {
+      return false;
+    }
+    if (status === 400 && cuerpo?.codigo === 'INV_002') {
+      // El inventario responde con su id interno: si hay una sola bebida, se nombra; si no, se avisa en general
+      throw this.sinExistencias(items.length === 1 ? items[0].etiquetaNombre ?? items[0].platoNombre : 'una de las bebidas');
+    }
+    return cuerpo?.data?.reservado === true;
   }
 
   /** Existencia actual de una etiqueta en inventario; null si no se pudo consultar */
