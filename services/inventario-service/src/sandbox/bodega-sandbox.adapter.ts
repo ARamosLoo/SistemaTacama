@@ -31,7 +31,7 @@ export class BodegaSandboxAdapter {
         (e: { codigoInterno: string; stock: number }) => e.codigoInterno === codigoInterno,
       );
 
-      this.logger.debug(`Stock externo (sandbox): ${codigoInterno} → ${etiqueta?.stock ?? 'N/A'}`);
+      this.logger.log(`Stock externo (sandbox): ${codigoInterno} → ${etiqueta?.stock ?? 'N/A'}`);
       return etiqueta?.stock ?? null;
     } catch (err) {
       // El sandbox es opcional; no bloqueamos la operación si no responde

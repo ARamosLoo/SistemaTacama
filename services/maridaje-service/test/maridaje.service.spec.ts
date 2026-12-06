@@ -40,6 +40,16 @@ describe('Recomendación de maridaje', () => {
     const { svc } = crear([regla('A', 9, 'ALTO'), regla('B', 8, 'MEDIO'), regla('C', 7, 'BAJO')], { A: 0, B: 4, C: 2 });
     expect(codigos((await svc.recomendar('p1')) as any[])).toEqual(['B', 'C']);
   });
+  it('PI-04: si el inventario no responde, recomienda igual como respaldo', async () => {
+    const { svc } = crear([regla('A', 9, 'ALTO'), regla('B', 8, 'MEDIO')], {});
+    axiosMock.get.mockRejectedValue(new Error('ECONNREFUSED'));
+    expect(codigos((await svc.recomendar('p1')) as any[])).toEqual(['A', 'B']);
+  });
+  it('una etiqueta que el inventario no conoce (404) no activa el respaldo', async () => {
+    const { svc } = crear([regla('A', 9, 'ALTO')], {});
+    axiosMock.get.mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404 } }));
+    expect(await svc.recomendar('p1')).toEqual([]);
+  });
   it('devuelve como máximo 3 etiquetas, ordenadas por puntaje', async () => {
     const { svc } = crear([regla('A', 9, 'ALTO'), regla('B', 8, 'MEDIO'), regla('C', 7, 'BAJO'), regla('D', 6, 'BAJO')], { A: 5, B: 5, C: 5, D: 5 });
     expect(codigos((await svc.recomendar('p1')) as any[])).toEqual(['A', 'B', 'C']);

@@ -165,3 +165,26 @@ describe('RN10 · umbrales de reposición solo para jefatura', () => {
     expect(await codigoDe(ctl.actualizar('VIN-BL-001', { stockActual: 10 }, undefined))).toBe('INV_005');
   });
 });
+
+describe('RF14 y bodega', () => {
+  it('al reservar deja la alerta de stock bajo y notifica a la bodega', async () => {
+    const { prisma } = crear();
+    const bodega: any = { consultarStockExterno: jest.fn().mockResolvedValue(null), notificarMovimiento: jest.fn().mockResolvedValue('m1') };
+    const svc = new ExistenciasService(prisma, bodega);
+    const aviso = jest.fn();
+    (svc as any).logger = { warn: aviso, log: jest.fn() };
+    prisma.existencia.findUnique.mockResolvedValue(existencia(1));
+    await svc.reservar({ comandaId: 'c1', items: [{ etiquetaId: 'e1', cantidad: 1 }] });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(aviso).toHaveBeenCalledWith(expect.stringContaining('STOCK BAJO'));
+    expect(bodega.notificarMovimiento).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'salida', cantidad: 1, referencia: 'c1' }));
+  });
+  it('si la bodega falla, la operación continúa', async () => {
+    const { prisma } = crear();
+    const bodega: any = { consultarStockExterno: jest.fn().mockRejectedValue(new Error('caída')), notificarMovimiento: jest.fn() };
+    const svc = new ExistenciasService(prisma, bodega);
+    (svc as any).logger = { warn: jest.fn(), log: jest.fn() };
+    prisma.existencia.findUnique.mockResolvedValue(existencia(20));
+    await expect(svc.reservar({ comandaId: 'c2', items: [{ etiquetaId: 'e1', cantidad: 1 }] })).resolves.toEqual({ reservado: true });
+  });
+});

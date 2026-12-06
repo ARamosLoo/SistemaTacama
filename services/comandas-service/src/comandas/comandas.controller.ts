@@ -9,7 +9,7 @@
 
 import {
   Controller, Post, Patch, Delete, Get, Query,
-  Body, Param, HttpCode, HttpStatus, Headers, ForbiddenException,
+  Body, Param, HttpCode, HttpStatus, Headers, ForbiddenException, UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags, ApiOperation, ApiParam, ApiBody, ApiResponse,
@@ -211,7 +211,11 @@ export class ComandasController {
   @ApiOperation({ summary: 'Listar comandas (KDS / salón)', description: 'Filtro opcional ?estado=PENDIENTE,EN_PREPARACION,LISTA' })
   async listar(@Query('estado') estado?: string, @Headers('authorization') authorization?: string) {
     const sesion = sesionDelToken(authorization);
-    if (!sesion || !ROLES_PERSONAL.includes(sesion.rol)) {
+    if (!sesion) {
+      // Sin token, o con uno falso o vencido: 401 (PS-02). Con sesión de otro rol: 403.
+      throw new UnauthorizedException({ mensaje: 'Debe iniciar sesión para consultar las comandas', codigo: 'AUTH_002' });
+    }
+    if (!ROLES_PERSONAL.includes(sesion.rol)) {
       throw new ForbiddenException({ mensaje: 'Solo el personal puede consultar las comandas', codigo: 'CMD_011' });
     }
     return { data: await this.comandasService.listar(estado ? estado.split(',') : undefined) };

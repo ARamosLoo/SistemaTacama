@@ -4,15 +4,43 @@
  */
 
 import {
-  Injectable, NotFoundException, BadRequestException, Logger,
+  Injectable, NotFoundException, BadRequestException, Logger, Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { BodegaSandboxAdapter } from '../sandbox/bodega-sandbox.adapter';
 
 @Injectable()
 export class ExistenciasService {
   private readonly logger = new Logger(ExistenciasService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly bodega?: BodegaSandboxAdapter,
+  ) {}
+
+  /** RF14: deja la alerta de reposición en el registro cuando una etiqueta llega a su umbral. */
+  private async avisarSiStockBajo(etiquetaId: string) {
+    try {
+      const e = await this.prisma.existencia.findUnique({ where: { etiquetaId }, include: { etiqueta: true } });
+      if (e && e.stockActual <= e.etiqueta.umbralMinimo) {
+        this.logger.warn(`STOCK BAJO: ${e.etiqueta.nombre} — ${e.stockActual} uds. (umbral: ${e.etiqueta.umbralMinimo})`);
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudo revisar el umbral: ${(err as Error).message}`);
+    }
+  }
+
+  /** Consulta y notifica a la bodega (sandbox) sin hacer esperar a la operación ni hacerla fallar. */
+  private notificarBodega(etiquetaId: string, tipo: 'entrada' | 'salida', cantidad: number, referencia: string) {
+    const bodega = this.bodega;
+    if (!bodega) return;
+    void (async () => {
+      const e = await this.prisma.etiqueta.findFirst({ where: { id: etiquetaId }, select: { codigoInterno: true } });
+      const codigoInterno = e?.codigoInterno ?? etiquetaId;
+      await bodega.consultarStockExterno(codigoInterno);
+      await bodega.notificarMovimiento({ codigoInterno, tipo, cantidad, referencia });
+    })().catch((err) => this.logger.warn(`Bodega no notificada: ${(err as Error).message}`));
+  }
 
   /** GET /api/v1/existencias?etiqueta={id} */
   /** Resuelve UUID o código interno (VIN-BL-001) al id de etiqueta de este servicio */
@@ -123,6 +151,7 @@ export class ExistenciasService {
     }
     if (dto.agotado !== undefined) datosEtiqueta.activa = !dto.agotado;
     if (Object.keys(datosEtiqueta).length) await this.prisma.etiqueta.update({ where: { id: etiquetaId }, data: datosEtiqueta });
+    if (dto.stockActual !== undefined || dto.umbralMinimo !== undefined) await this.avisarSiStockBajo(etiquetaId);
 
     this.logger.log(`Etiqueta ${existencia.etiqueta.nombre} actualizada: ${JSON.stringify(dto)}`);
     return (await this.listarTodas()).find((e) => e.etiquetaId === etiquetaId);
@@ -177,6 +206,7 @@ export class ExistenciasService {
       const id = await this.resolverEtiquetaId(i.etiquetaId);
       porEtiqueta.set(id, (porEtiqueta.get(id) ?? 0) + i.cantidad);
     }
+    const apartadas: [string, number][] = [];
     await this.prisma.$transaction(async (tx) => {
       // Orden fijo: dos comandas con las mismas etiquetas no se bloquean entre sí
       for (const [etiquetaId, cantidad] of [...porEtiqueta].sort(([a], [b]) => a.localeCompare(b))) {
@@ -195,8 +225,14 @@ export class ExistenciasService {
         await tx.movimientoInventario.create({
           data: { etiquetaId, tipo: 'SALIDA', cantidad: -cantidad, comandaId: dto.comandaId, motivo: `Comanda confirmada: ${dto.comandaId}` },
         });
+        apartadas.push([etiquetaId, cantidad]);
       }
     });
+    // Solo después de confirmar la transacción: alerta de reposición y aviso a la bodega
+    for (const [etiquetaId, cantidad] of apartadas) {
+      await this.avisarSiStockBajo(etiquetaId);
+      this.notificarBodega(etiquetaId, 'salida', cantidad, dto.comandaId);
+    }
     return { reservado: true };
   }
 
@@ -254,6 +290,7 @@ export class ExistenciasService {
       );
       // En fase 2: publicar evento StockBajo en RabbitMQ
     }
+    this.notificarBodega(dto.etiquetaId, 'salida', dto.cantidad, dto.comandaId);
   }
 
   /**
@@ -293,6 +330,7 @@ export class ExistenciasService {
         },
       });
       this.logger.log(`Stock revertido (RN07): +${cantidadARevertir} para comanda ${dto.comandaId}`);
+      this.notificarBodega(etiquetaId, 'entrada', cantidadARevertir, dto.comandaId);
     }
   }
 
@@ -313,7 +351,7 @@ export class ExistenciasService {
     if (delta < 0) await this.restarSiAlcanza(dto.etiquetaId, -delta);
     else await this.prisma.existencia.update({ where: { etiquetaId: dto.etiquetaId }, data: { stockActual: { increment: delta } } });
 
-    return this.prisma.movimientoInventario.create({
+    const movimiento = await this.prisma.movimientoInventario.create({
       data: {
         etiquetaId:  dto.etiquetaId,
         tipo:        dto.tipo as any,
@@ -323,5 +361,8 @@ export class ExistenciasService {
         usuarioId:   dto.usuarioId,
       },
     });
+    if (delta < 0) await this.avisarSiStockBajo(dto.etiquetaId);
+    this.notificarBodega(dto.etiquetaId, delta < 0 ? 'salida' : 'entrada', Math.abs(delta), dto.referencia ?? 'movimiento-manual');
+    return movimiento;
   }
 }

@@ -206,6 +206,12 @@ export class MaridajeService {
         ),
       );
 
+      // allSettled no lanza: si ninguna consulta obtuvo respuesta del inventario, está caído
+      const caido = resultados.every(
+        (r) => r.status === 'rejected' && !(r.reason?.response && r.reason.response.status < 500),
+      );
+      if (caido) throw new Error('inventario sin respuesta');
+
       resultados.forEach((r, i) => {
         if (r.status === 'fulfilled' && r.value.data.data.stockActual > 0) {
           stockMap.set(etiquetaIds[i], r.value.data.data.stockActual);

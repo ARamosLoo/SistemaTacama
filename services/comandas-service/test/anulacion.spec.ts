@@ -25,3 +25,18 @@ describe('DELETE /comandas/:id', () => {
     }
   });
 });
+
+describe('GET /comandas (PS-02)', () => {
+  beforeEach(() => { process.env.JWT_SECRET = SECRETO; });
+  afterAll(() => { delete process.env.JWT_SECRET; });
+  const controlador = () => new ComandasController({ listar: async () => [] } as any, {} as any);
+
+  it('sin token o con token falso responde 401', async () => {
+    for (const cabecera of [undefined, 'Bearer a.b.c']) {
+      await expect(controlador().listar(undefined, cabecera)).rejects.toMatchObject({ status: 401, response: { codigo: 'AUTH_002' } });
+    }
+  });
+  it('el personal consulta la lista', async () => {
+    await expect(controlador().listar(undefined, bearer('MOZO'))).resolves.toEqual({ data: [] });
+  });
+});

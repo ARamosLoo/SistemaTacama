@@ -41,13 +41,18 @@ async function main() {
 
   let reglas = 0;
   for (const p of platos) {
-    for (const m of p.maridaje) {
+    for (const [i, m] of p.maridaje.entries()) {
+      // La primera es la sugerencia impresa en la carta; las demás son alternativas y deben decirlo.
+      const motivo =
+        i === 0
+          ? `Maridaje sugerido por la carta de El Tambo de Tacama: ${p.maridajeTexto}.`
+          : `Alternativa de la bodega para este plato. La primera sugerencia de la carta es: ${p.maridajeTexto}.`;
       await prisma.reglaMaridaje.create({
         data: {
           platoId: p.codigo, // el maridaje referencia al plato por su código de carta
           etiquetaId: idPorCodigo[m.etiqueta],
           puntaje: m.puntaje,
-          motivo: `Maridaje sugerido por la carta de El Tambo de Tacama: ${p.maridajeTexto}.`,
+          motivo,
           creadaPor: 'Carta Tambo de Tacama',
         },
       });
