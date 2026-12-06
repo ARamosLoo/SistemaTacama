@@ -29,6 +29,10 @@ describe('Glosario de insumos (RF04)', () => {
     expect(ids(plato('Salade', 'patate douce et coriandre'))).toEqual(expect.arrayContaining(['camote', 'culantro']));
     expect(ids(plato('Kartoffel', 'mit Süßkartoffel'))).toEqual(expect.arrayContaining(['papa', 'camote']));
   });
+  it('reconoce las pecanas en portugués', () => {
+    expect(ids(plato('Nozes-pecã de Ica ao alecrim'))).toContain('pecanas');
+    expect(ids(plato('Torta', 'com noz-pecã'))).toContain('pecanas');
+  });
   it('no confunde palabras parecidas', () => {
     expect(ids(plato('Papaya con miel', 'fruta fresca'))).not.toContain('papa');
     expect(ids(plato('Plato sin insumos del glosario', 'agua y sal'))).toEqual([]);

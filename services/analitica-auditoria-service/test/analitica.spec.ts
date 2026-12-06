@@ -8,12 +8,11 @@ describe('IndicadoresService', () => {
 
   it('KPIs: ventas, ticket promedio y tasa de maridaje agregados en la base de datos', async () => {
     const groupBy = jest.fn().mockResolvedValue([
-      { tipo: 'comanda.confirmada', _count: { _all: 2 } },
       { tipo: 'comanda.anulada', _count: { _all: 1 } },
       { tipo: 'maridaje.recomendado', _count: { _all: 4 } },
       { tipo: 'maridaje.aceptado', _count: { _all: 1 } },
     ]);
-    const queryRaw = jest.fn().mockResolvedValue([{ total: 150 }]);
+    const queryRaw = jest.fn().mockResolvedValue([{ total: 150, vigentes: 2 }]);
     const k = await crear({ eventoNegocio: { groupBy }, $queryRaw: queryRaw }).obtenerKpisGenerales();
     expect(k).toEqual({
       totalComandas: 3, comandasConfirmadas: 2, comandasAnuladas: 1,
@@ -23,7 +22,7 @@ describe('IndicadoresService', () => {
     expect(groupBy).toHaveBeenCalledTimes(1); // una sola consulta de conteo, sin traer los eventos a memoria
   });
   it('KPIs sin datos no divide entre cero', async () => {
-    const k = await crear({ eventoNegocio: { groupBy: jest.fn().mockResolvedValue([]) }, $queryRaw: jest.fn().mockResolvedValue([{ total: 0 }]) }).obtenerKpisGenerales();
+    const k = await crear({ eventoNegocio: { groupBy: jest.fn().mockResolvedValue([]) }, $queryRaw: jest.fn().mockResolvedValue([{ total: 0, vigentes: 0 }]) }).obtenerKpisGenerales();
     expect(k.ticketPromedioPEN).toBe(0);
     expect(k.tasaMaridajePorcentaje).toBe(0);
     expect(k.totalComandas).toBe(0);
@@ -33,14 +32,22 @@ describe('IndicadoresService', () => {
     const r = await crear({ logAuditoria: { findMany: jest.fn().mockResolvedValue(logs) } }).obtenerCsat();
     expect(r).toMatchObject({ totalValoraciones: 2, csatPromedio: 4.5 });
   });
-  it('venta cruzada: tasa de conversión sobre los indicadores diarios', async () => {
+  it('KPIs: la venta excluye las comandas anuladas', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([{ total: 0, vigentes: 0 }]);
+    await crear({ eventoNegocio: { groupBy: jest.fn().mockResolvedValue([]) }, $queryRaw: queryRaw }).obtenerKpisGenerales();
+    const sql = String(queryRaw.mock.calls[0][0]);
+    expect(sql).toContain('NOT EXISTS');
+    expect(sql).toContain('comanda.anulada');
+  });
+  it('venta cruzada: tasa de conversión calculada desde los eventos', async () => {
     const filas = [
-      { fecha: new Date('2026-11-01'), recomendacionesEmitidas: 10, recomendacionesAceptadas: 3, tasaVentaCruzada: 30 },
-      { fecha: new Date('2026-11-02'), recomendacionesEmitidas: 10, recomendacionesAceptadas: 5, tasaVentaCruzada: 50 },
+      { fecha: '2026-11-02', emitidas: 10, aceptadas: 5 },
+      { fecha: '2026-11-01', emitidas: 10, aceptadas: 3 },
     ];
-    const r = await crear({ indicadorDiario: { findMany: jest.fn().mockResolvedValue(filas) } }).obtenerVentaCruzada();
+    const r = await crear({ $queryRaw: jest.fn().mockResolvedValue(filas) }).obtenerVentaCruzada();
     expect(r).toMatchObject({ recomendacionesEmitidas: 20, recomendacionesAceptadas: 8, tasaConversionPorcentaje: 40 });
     expect(r.historico).toHaveLength(2);
+    expect(r.historico[0]).toMatchObject({ fecha: '2026-11-02', tasa: 50 });
   });
   it('registra un evento de negocio', async () => {
     const create = jest.fn();

@@ -87,7 +87,7 @@ const FILAS: Fila[] = [
     pt: ['Culantro (coentro)', 'Erva de folha verde intensa que dá cor e aroma ao refogado de muitos guisados peruanos.'],
     de: ['Culantro (Koriander)', 'Kräftig grünes Kraut, das der Grundlage vieler peruanischer Eintöpfe Farbe und Aroma gibt.'],
   }],
-  ['pecanas', ['pecanas', 'pecan', 'pecans', 'noix de pecan', 'noz-pecan', 'nozes-pecan', 'pekannuss', 'pekannuesse', 'pekannüsse'], {
+  ['pecanas', ['pecanas', 'pecan', 'pecans', 'noix de pecan', 'noz peca', 'nozes peca', 'pekannuss', 'pekannuesse', 'pekannüsse'], {
     es: ['Pecanas', 'Nuez de cáscara lisa que se cultiva en Ica. Es un fruto seco: contiene alérgeno.'],
     en: ['Pecans', 'A smooth-shelled nut grown in Ica. It is a tree nut: it contains an allergen.'],
     fr: ['Noix de pécan', 'Noix à coque lisse cultivée à Ica. C’est un fruit à coque : elle contient un allergène.'],

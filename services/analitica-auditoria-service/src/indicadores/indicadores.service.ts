@@ -15,32 +15,30 @@ export class IndicadoresService {
   constructor(private readonly prisma: PrismaService) {}
 
   async obtenerVentaCruzada(fechaInicio?: string, fechaFin?: string) {
-    const where: any = {};
-    if (fechaInicio || fechaFin) {
-      where.fecha = {};
-      if (fechaInicio) where.fecha.gte = new Date(fechaInicio);
-      if (fechaFin) where.fecha.lte = new Date(fechaFin);
-    }
+    // Se calcula desde los eventos registrados (por día de Lima); la base de datos agrupa y cuenta
+    const desde = fechaInicio ? new Date(fechaInicio) : null;
+    const hasta = fechaFin ? new Date(fechaFin) : null;
+    const filas = await this.prisma.$queryRaw<{ fecha: string; emitidas: number; aceptadas: number }[]>`
+      SELECT to_char("timestamp" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS fecha,
+             (COUNT(*) FILTER (WHERE tipo = 'maridaje.recomendado'))::int AS emitidas,
+             (COUNT(*) FILTER (WHERE tipo = 'maridaje.aceptado'))::int AS aceptadas
+      FROM analitica.eventos_negocio
+      WHERE tipo IN ('maridaje.recomendado', 'maridaje.aceptado')
+        AND (${desde}::timestamp IS NULL OR "timestamp" >= ${desde}::timestamp)
+        AND (${hasta}::timestamp IS NULL OR "timestamp" <= ${hasta}::timestamp)
+      GROUP BY 1
+      ORDER BY 1 DESC`;
 
-    const registros = await this.prisma.indicadorDiario.findMany({
-      where,
-      orderBy: { fecha: 'desc' },
-    });
-
-    const totalRecomendadas = registros.reduce((acc, r) => acc + r.recomendacionesEmitidas, 0);
-    const totalAceptadas = registros.reduce((acc, r) => acc + r.recomendacionesAceptadas, 0);
-    const tasaPromedio = totalRecomendadas > 0 ? (totalAceptadas / totalRecomendadas) * 100 : 0;
+    const porcentaje = (aceptadas: number, emitidas: number) =>
+      emitidas > 0 ? Number(((aceptadas / emitidas) * 100).toFixed(2)) : 0;
+    const totalRecomendadas = filas.reduce((acc, r) => acc + r.emitidas, 0);
+    const totalAceptadas = filas.reduce((acc, r) => acc + r.aceptadas, 0);
 
     return {
       recomendacionesEmitidas: totalRecomendadas,
       recomendacionesAceptadas: totalAceptadas,
-      tasaConversionPorcentaje: Number(tasaPromedio.toFixed(2)),
-      historico: registros.map((r) => ({
-        fecha: r.fecha,
-        emitidas: r.recomendacionesEmitidas,
-        aceptadas: r.recomendacionesAceptadas,
-        tasa: r.tasaVentaCruzada ? Number(r.tasaVentaCruzada) : 0,
-      })),
+      tasaConversionPorcentaje: porcentaje(totalAceptadas, totalRecomendadas),
+      historico: filas.map((r) => ({ fecha: r.fecha, emitidas: r.emitidas, aceptadas: r.aceptadas, tasa: porcentaje(r.aceptadas, r.emitidas) })),
     };
   }
 
@@ -56,18 +54,23 @@ export class IndicadoresService {
   async obtenerKpisGenerales() {
     const filas = await this.prisma.eventoNegocio.groupBy({
       by: ['tipo'],
-      where: { tipo: { in: ['comanda.confirmada', 'comanda.anulada', 'maridaje.recomendado', 'maridaje.aceptado'] } },
+      where: { tipo: { in: ['comanda.anulada', 'maridaje.recomendado', 'maridaje.aceptado'] } },
       _count: { _all: true },
     });
     const cuenta = (tipo: string) => filas.find((x) => x.tipo === tipo)?._count._all ?? 0;
 
-    const ventas = await this.prisma.$queryRaw<{ total: number }[]>`
-      SELECT COALESCE(SUM((payload->>'total')::numeric), 0)::float8 AS total
-      FROM analitica.eventos_negocio
-      WHERE tipo = 'comanda.confirmada' AND payload->>'total' ~ '^[0-9]+(\\.[0-9]+)?$'`;
+    // Una comanda anulada no es venta: se excluye aunque antes se haya confirmado
+    const ventas = await this.prisma.$queryRaw<{ total: number; vigentes: number }[]>`
+      SELECT COALESCE(SUM(CASE WHEN c.payload->>'total' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (c.payload->>'total')::numeric END), 0)::float8 AS total,
+             COUNT(*)::int AS vigentes
+      FROM analitica.eventos_negocio c
+      WHERE c.tipo = 'comanda.confirmada'
+        AND NOT EXISTS (
+          SELECT 1 FROM analitica.eventos_negocio a
+          WHERE a.tipo = 'comanda.anulada' AND a.payload->>'comandaId' = c.payload->>'comandaId')`;
     const totalVentaPEN = Number(ventas[0]?.total ?? 0);
 
-    const confirmadas = cuenta('comanda.confirmada');
+    const confirmadas = Number(ventas[0]?.vigentes ?? 0);
     const anuladas = cuenta('comanda.anulada');
     const ticketPromedio = confirmadas > 0 ? totalVentaPEN / confirmadas : 0;
 
