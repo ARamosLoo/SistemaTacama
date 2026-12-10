@@ -7,7 +7,8 @@ type T = (clave: ClaveTexto, vars?: Record<string, string | number>) => string;
  * Aviso de stock para una etiqueta: depende de cuántas botellas quedan y de qué tan rápido se están pidiendo.
  * Devuelve null cuando hay stock de sobra.
  */
-export function mensajeStock(e: Pick<EtiquetaTacama, 'nivel' | 'stockActual' | 'minutosRestantes'>, t: T): string | null {
+export function mensajeStock(e: Pick<EtiquetaTacama, 'nivel' | 'stockActual' | 'minutosRestantes' | 'apartada'>, t: T): string | null {
+  if (e.apartada) return t('etqApartada');
   if (e.nivel === 'AGOTADO' || e.stockActual <= 0) return t('etqAgotada');
   if (e.nivel !== 'CRITICO' && e.nivel !== 'BAJO') return null;
   const base = e.nivel === 'CRITICO' ? t('stockUltimas', { n: e.stockActual }) : t('stockQuedan', { n: e.stockActual });

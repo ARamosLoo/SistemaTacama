@@ -45,6 +45,7 @@ model Etiqueta {
   lotes           Lote[]
   existencias     Existencia[]
   movimientos     MovimientoInventario[]
+  apartados       ApartadoCarrito[]
 
   @@map("etiquetas")
   @@schema("inventario")
@@ -100,6 +101,25 @@ model MovimientoInventario {
   // Relaciones
   etiqueta    Etiqueta        @relation(fields: [etiquetaId], references: [id])
 
+  @@index([comandaId, etiquetaId])
+  @@index([timestamp])
+  @@index([referencia])
   @@map("movimientos_inventario")
+  @@schema("inventario")
+}
+
+// ── Apartado temporal mientras la botella está en un carrito ──
+// Una fila por mesa y etiqueta; deja de contar cuando vence (expiraEn).
+model ApartadoCarrito {
+  etiquetaId String   @map("etiqueta_id")
+  sesion     String   // dispositivo (últimos 32 del token de mesa)
+  mesaId     String   @map("mesa_id") // la mesa: sus celulares no se bloquean entre sí y comparten el tope
+  cantidad   Int
+  expiraEn   DateTime @map("expira_en")
+
+  etiqueta   Etiqueta @relation(fields: [etiquetaId], references: [id])
+
+  @@id([etiquetaId, sesion])
+  @@map("apartados_carrito")
   @@schema("inventario")
 }

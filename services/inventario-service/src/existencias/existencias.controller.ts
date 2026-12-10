@@ -4,9 +4,9 @@
  * POST /api/v1/existencias/movimientos
  */
 
-import { Controller, Get, Post, Put, Param, Query, Body, Headers, ForbiddenException, BadRequestException } from '@nestjs/common';
-import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
-import { sesionDelToken, esServicioInterno } from '../common/sesion';
+import { Controller, Get, Post, Put, Delete, Param, Query, Body, Headers, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { sesionDelToken, esServicioInterno, mesaDelToken } from '../common/sesion';
 import { ApiTags, ApiOperation, ApiQuery, ApiBody, ApiResponse } from '@nestjs/swagger';
 import { ExistenciasService } from './existencias.service';
 
@@ -15,6 +15,11 @@ class ActualizarEtiquetaDto {
   @IsOptional() @IsInt() umbralMinimo?: number;
   @IsOptional() @IsBoolean() agotado?: boolean;
   @IsOptional() @IsString() motivo?: string;
+}
+
+class ApartarDto {
+  @IsString() etiquetaId: string;
+  @IsInt() @Min(0) @Max(99) cantidad: number;
 }
 
 const ROLES_BODEGA = ['ADMINISTRADOR', 'JEFE_SALON', 'SOMMELIER', 'ALMACEN'];
@@ -28,8 +33,8 @@ export class ExistenciasController {
 
   @Get('todas')
   @ApiOperation({ summary: 'Listar existencias de todas las etiquetas' })
-  async listarTodas() {
-    return { data: await this.existenciasService.listarTodas() };
+  async listarTodas(@Headers('authorization') authorization?: string) {
+    return { data: await this.existenciasService.listarTodas(mesaDelToken(authorization)?.mesaId) };
   }
 
   @Put(':ref')
@@ -54,9 +59,28 @@ export class ExistenciasController {
     return { data: await this.existenciasService.consultar(etiquetaId) };
   }
 
+  @Put('apartados/mesa')
+  @ApiOperation({ summary: 'Apartar o liberar una etiqueta mientras está en el carrito de la mesa' })
+  async apartar(@Body() dto: ApartarDto, @Headers('authorization') authorization?: string) {
+    // La mesa sale del token firmado, nunca de lo que envíe el cliente
+    const mesa = mesaDelToken(authorization);
+    if (!mesa) throw new ForbiddenException({ mensaje: 'Se requiere la sesión de la mesa', codigo: 'INV_010' });
+    return { data: await this.existenciasService.apartar({ ...mesa, etiquetaId: dto.etiquetaId, cantidad: dto.cantidad }) };
+  }
+
+  @Delete('apartados/:ref')
+  @ApiOperation({ summary: 'Liberar las botellas de una etiqueta apartadas en carritos (bodega)' })
+  async liberar(@Param('ref') ref: string, @Headers('authorization') authorization?: string) {
+    const sesion = sesionDelToken(authorization);
+    if (!sesion || !ROLES_BODEGA.includes(sesion.rol)) {
+      throw new ForbiddenException({ mensaje: 'Solo bodega y administración pueden liberar apartados', codigo: 'INV_005' });
+    }
+    return { data: await this.existenciasService.liberarApartados(ref) };
+  }
+
   @Post('reservas')
   @ApiOperation({ summary: 'Apartar stock al confirmar una comanda (solo servicio de comandas)' })
-  async reservar(@Body() dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[] }, @Headers('x-clave-servicio') clave?: string) {
+  async reservar(@Body() dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[]; sesion?: string; mesaId?: string }, @Headers('x-clave-servicio') clave?: string) {
     if (!esServicioInterno(clave)) {
       throw new ForbiddenException({ mensaje: 'Se requiere credencial de servicio', codigo: 'INV_007' });
     }

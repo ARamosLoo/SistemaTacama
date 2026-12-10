@@ -11,8 +11,38 @@ function token(rol: string) {
 }
 const codigoDe = async (p: Promise<unknown>) => { try { await p; return null; } catch (e: any) { return e?.response?.codigo ?? e?.message; } };
 
+/** Tabla de apartados en memoria que sí aplica los filtros: si el servicio filtra mal, la prueba falla. */
+function apartadosEnMemoria() {
+  let filas: any[] = [];
+  const cumple = (a: any, w: any = {}) => Object.entries(w).every(([k, v]: [string, any]) => {
+    if (v && typeof v === 'object') {
+      if ('gt' in v) return a[k] > v.gt;
+      if ('lte' in v) return a[k] <= v.lte;
+      if ('not' in v) return a[k] !== v.not;
+    }
+    return a[k] === v;
+  });
+  return {
+    filas: () => filas,
+    findMany: jest.fn(async ({ where }: any = {}) => filas.filter((a) => cumple(a, where))),
+    deleteMany: jest.fn(async ({ where }: any = {}) => {
+      const antes = filas.length;
+      filas = filas.filter((a) => !cumple(a, where));
+      return { count: antes - filas.length };
+    }),
+    upsert: jest.fn(async ({ where, create, update }: any) => {
+      const k = where.etiquetaId_sesion;
+      const previo = filas.find((a) => a.etiquetaId === k.etiquetaId && a.sesion === k.sesion);
+      if (previo) Object.assign(previo, update);
+      else filas.push({ ...create });
+    }),
+  };
+}
+
 function crear() {
   const prisma: any = {
+    apartadoCarrito: apartadosEnMemoria(),
+    $queryRaw: jest.fn().mockResolvedValue([{ uno: 1 }]),
     etiqueta: { findFirst: jest.fn().mockResolvedValue({ id: 'e1' }), update: jest.fn() },
     existencia: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
     movimientoInventario: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
@@ -60,7 +90,7 @@ describe('RN03 · reserva al confirmar la comanda', () => {
   });
   it('la segunda comanda sin stock se rechaza (INV_002)', async () => {
     const { svc, prisma } = crear();
-    prisma.existencia.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    prisma.existencia.updateMany.mockResolvedValue({ count: 0 }); // la fila ya no cumple la condición
     expect(await codigoDe(svc.reservar(pedido))).toBe('INV_002');
     expect(prisma.movimientoInventario.create).not.toHaveBeenCalled();
   });
@@ -186,5 +216,70 @@ describe('RF14 y bodega', () => {
     (svc as any).logger = { warn: jest.fn(), log: jest.fn() };
     prisma.existencia.findUnique.mockResolvedValue(existencia(20));
     await expect(svc.reservar({ comandaId: 'c2', items: [{ etiquetaId: 'e1', cantidad: 1 }] })).resolves.toEqual({ reservado: true });
+  });
+});
+
+describe('Apartado temporal mientras la botella está en el carrito', () => {
+  const A = { mesaId: 'm1', sesion: 'cel-1' };
+  const A2 = { mesaId: 'm1', sesion: 'cel-2' }; // otro celular de la misma mesa
+  const B = { mesaId: 'm2', sesion: 'cel-3' };
+  const conStock = (stock: number, extra: object = {}) => {
+    const c = crear();
+    c.prisma.existencia.findUnique.mockResolvedValue(existencia(stock, extra));
+    return c;
+  };
+  const apartar = (svc: ExistenciasService, quien: { mesaId: string; sesion: string }, cantidad: number) =>
+    svc.apartar({ ...quien, etiquetaId: 'e1', cantidad });
+  afterEach(() => jest.useRealTimers());
+
+  it('otra mesa no puede apartar la botella ya apartada (INV_009)', async () => {
+    const { svc } = conStock(1);
+    await apartar(svc, A, 1);
+    expect(await codigoDe(apartar(svc, B, 1))).toBe('INV_009');
+  });
+  it('si solo falta stock, no se culpa a otra mesa (INV_011)', async () => {
+    const { svc } = conStock(2);
+    expect(await codigoDe(apartar(svc, A, 3))).toBe('INV_011');
+  });
+  it('dos celulares de la misma mesa no se bloquean entre sí', async () => {
+    const { svc } = conStock(1);
+    await apartar(svc, A, 1);
+    expect(await codigoDe(apartar(svc, A2, 1))).toBeNull();
+  });
+  it('una mesa no puede acaparar: tope por etiqueta sumando sus celulares (INV_012)', async () => {
+    const { svc } = conStock(40);
+    await apartar(svc, A, 4);
+    expect(await codigoDe(apartar(svc, A2, 3))).toBe('INV_012');
+    expect(await codigoDe(apartar(svc, A2, 2))).toBeNull();
+  });
+  it('vence a los 5 minutos y deja de bloquear', async () => {
+    jest.useFakeTimers({ now: 1_000_000 });
+    const { svc } = conStock(1);
+    await apartar(svc, A, 1);
+    jest.setSystemTime(1_000_000 + 5 * 60 * 1000 - 1000);
+    expect(await codigoDe(apartar(svc, B, 1))).toBe('INV_009');
+    jest.setSystemTime(1_000_000 + 5 * 60 * 1000 + 1000);
+    expect(await codigoDe(apartar(svc, B, 1))).toBeNull();
+  });
+  it('cantidad 0 libera', async () => {
+    const { svc, prisma } = conStock(1);
+    await apartar(svc, A, 1);
+    await apartar(svc, A, 0);
+    expect(prisma.apartadoCarrito.filas()).toHaveLength(0);
+  });
+  it('al confirmar no se venden las apartadas por otra mesa y se consume la propia', async () => {
+    const { svc, prisma } = conStock(3);
+    await apartar(svc, B, 2);
+    await apartar(svc, A, 1);
+    await svc.reservar({ comandaId: 'c9', ...A, items: [{ etiquetaId: 'e1', cantidad: 1 }] });
+    expect(prisma.existencia.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ stockActual: { gte: 3 } }) }));
+    expect(prisma.apartadoCarrito.filas().map((a: any) => a.sesion)).toEqual(['cel-3']);
+  });
+  it('la bodega puede liberar lo apartado', async () => {
+    const { svc, prisma } = conStock(2);
+    await apartar(svc, A, 1);
+    await apartar(svc, B, 1);
+    await expect(svc.liberarApartados('e1')).resolves.toEqual({ liberados: 2 });
+    expect(prisma.apartadoCarrito.filas()).toHaveLength(0);
   });
 });

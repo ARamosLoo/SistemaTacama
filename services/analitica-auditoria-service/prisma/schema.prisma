@@ -53,6 +53,9 @@ model LogAuditoria {
   servicio    String
   timestamp   DateTime        @default(now())
 
+  @@index([timestamp])
+  @@index([categoria, timestamp])
+  @@index([entidad, accion])
   @@map("log_auditoria")
   @@schema("analitica")
 }
@@ -67,6 +70,7 @@ model EventoNegocio {
   errorProceso  String?   @map("error_proceso")
   timestamp     DateTime  @default(now())
 
+  @@index([tipo, timestamp])
   @@map("eventos_negocio")
   @@schema("analitica")
 }

@@ -5,6 +5,8 @@ import {
 } from '../types';
 import { api, ApiError } from '../lib/api';
 import { mensajeStock } from '../lib/stock';
+import { codigoDeBodega, recortarEtiqueta } from '../lib/apartados';
+import { useApartados } from './useApartados';
 import { VERSION_TERMINOS } from '../lib/legal';
 import { recomendarPlatos, armarMenuRecomendado, armarMenuPopular, PlatoRecomendado, MenuRecomendado } from '../lib/recomendar';
 import { texto, ClaveTexto, Idioma, detectarIdioma, ALERGENOS_NOMBRE } from '../lib/i18n';
@@ -345,12 +347,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const [{ datos: etq }, { datos: stock }] = await Promise.all([
         conCopia('etiquetas', async () => (await api<{ data: any[] }>('/etiquetas')).data),
-        conCopia('existencias', async () => (await api<{ data: any[] }>('/existencias/todas')).data),
+        // Con el token de mesa, el servidor descuenta lo que otras mesas tienen en su carrito (libres)
+        conCopia('existencias', async () => (await api<{ data: any[] }>('/existencias/todas', { token: tokenRef.current ?? undefined })).data),
       ]);
       const stockPorSku = new Map<string, any>(stock.map((s) => [s.sku, s]));
       const lista: EtiquetaTacama[] = etq.map((e) => {
         const st = stockPorSku.get(e.codigoInterno);
-        const agotado = !st || !!st.agotado || st.stockActual <= 0;
+        const sinStock = !st || !!st.agotado || st.stockActual <= 0;
+        const quedan = sinStock ? 0 : Math.min(st.stockActual, st.libres ?? st.stockActual);
+        const agotado = quedan <= 0;
         return {
           id: e.codigoInterno,
           nombre: e.nombre,
@@ -359,9 +364,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           precioBotellaPEN: Number(e.precioLista),
           precioCopaPEN: precioCopa(e.tipo, Number(e.precioLista)),
           // Una etiqueta agotada desde administración no se ofrece aunque quede stock físico
-          stockActual: agotado ? 0 : st.stockActual,
+          stockActual: quedan,
           agotado,
-          nivel: st?.nivel ?? 'AGOTADO',
+          apartada: agotado && !sinStock,
+          nivel: agotado ? 'AGOTADO' : st.nivel,
           minutosRestantes: st?.minutosRestantes ?? null,
           notaCata: e.notasDegust ?? e.descripcionEs,
           maridajeSugerido: e.maridajeGeneral ?? '',
@@ -376,9 +382,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
   useEffect(() => {
     cargarEtiquetas();
-    const timer = setInterval(cargarEtiquetas, 30000);
+    const timer = setInterval(cargarEtiquetas, 10000); // los apartados de otras mesas cambian rápido
     return () => clearInterval(timer);
-  }, [cargarEtiquetas]);
+  }, [cargarEtiquetas, tokenMesa]);
+
+  // ── Apartado temporal: lo que está en el carrito se reserva unos minutos para esta mesa ──
+  useApartados({
+    carrito,
+    token: tokenMesa,
+    pausarLiberacion: pedidoEnCola,
+    alRechazar: (codigo, maximo, motivo) => {
+      mostrarAviso(texto(idioma, motivo === 'INV_009' ? 'botellaApartada' : motivo === 'INV_012' ? 'topeApartado' : 'sinStockBebida'));
+      setCarrito((prev) => recortarEtiqueta(prev, codigo, maximo));
+      void cargarEtiquetas();
+    },
+  });
 
   // ── Estado de la comanda en tiempo real (WebSocket + sondeo de respaldo) ──
   useEffect(() => {
@@ -666,7 +684,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const agotados = carrito.filter((i) =>
       i.tipo === 'PLATO'
         ? platosAhora.some((p) => p.id === i.id && !p.disponible)
-        : etiquetasAhora.length > 0 && etiquetasAhora.some((e) => e.id === (i.etiquetaId ?? i.id.replace(/-(copa|botella)$/, '')) && e.agotado),
+        : etiquetasAhora.length > 0 && etiquetasAhora.some((e) => e.id === codigoDeBodega(i) && e.agotado),
     );
     if (agotados.length) {
       throw new Error(texto(idioma, 'platoAgotadoCarrito', { n: [...new Set(agotados.map((i) => i.nombre))].join(', ') }));
@@ -683,7 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const pers = notaPersonalizacion({ sin: i.sin, sinAlergia: i.sinAlergia, pedido: i.pedido });
       if (pers) partes.push(pers);
       const nota = unirNotas(partes);
-      const codigo = i.etiquetaId ?? (esBebida ? i.id.replace(/-(copa|botella)$/, '') : undefined);
+      const codigo = i.etiquetaId ?? codigoDeBodega(i) ?? undefined;
       return {
         platoId: esBebida ? codigo! : i.id,
         platoNombre: i.nombre,
@@ -757,7 +775,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const itemAgotado = (item: ItemCarrito) =>
     item.tipo === 'PLATO'
       ? platos.some((p) => p.id === item.id && !p.disponible)
-      : etiquetas.some((e) => e.id === (item.etiquetaId ?? item.id.replace(/-(copa|botella)$/, '')) && e.agotado);
+      : etiquetas.some((e) => e.id === codigoDeBodega(item) && e.agotado);
   const avisoStock = (codigo: string) => {
     const e = etiquetas.find((x) => x.id === codigo);
     return e ? mensajeStock(e, t) : null;

@@ -46,6 +46,7 @@ export interface PerfilComensal {
 }
 
 export interface EtiquetaTacama {
+  apartada?: boolean; // las botellas que quedan están en el carrito de otra mesa
   id: string; // código interno (VIN-BL-001): identifica la etiqueta en todos los servicios
   nombre: string;
   linea: string;

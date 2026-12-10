@@ -46,6 +46,7 @@ sql.push('BEGIN;');
 // ── Operación: se borra lo de pruebas anteriores
 sql.push('TRUNCATE comandas.valoraciones, comandas.restricciones_alergenos, comandas.detalle_comandas, comandas.comandas CASCADE;');
 sql.push('TRUNCATE inventario.movimientos_inventario;');
+sql.push('TRUNCATE inventario.apartados_carrito;');
 sql.push('TRUNCATE analitica.eventos_negocio;');
 sql.push('ALTER TABLE analitica.log_auditoria DISABLE TRIGGER USER;');
 sql.push('DELETE FROM analitica.log_auditoria;');

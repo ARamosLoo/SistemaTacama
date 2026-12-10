@@ -2,7 +2,7 @@
 const BASE = '/api/v1';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public datos?: { codigo?: string; libres?: number }) {
     super(message);
   }
 }
@@ -30,7 +30,7 @@ export async function api<T = any>(
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new ApiError(res.status, json?.mensaje ?? json?.message ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new ApiError(res.status, json?.mensaje ?? json?.message ?? `HTTP ${res.status}`, json);
       return json as T;
     } catch (e) {
       const transitorio = !(e instanceof ApiError) || e.status >= 500;

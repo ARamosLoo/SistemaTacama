@@ -279,6 +279,8 @@ export const CarritoPage: React.FC<CarritoPageProps> = ({ onVolver, onComandaEnv
         </label>
       )}
 
+      {carrito.some((i) => i.tipo !== 'PLATO') && <p role="status" className="text-xs text-stone-600 text-center">{t('reservaCarrito')}</p>}
+
       {hayAlcohol && (
         <label className="flex items-start gap-2 text-xs text-stone-700 bg-amber-50 border border-amber-200 rounded-xl p-3 cursor-pointer">
           <input type="checkbox" checked={mayorEdad} onChange={(e) => setMayorEdad(e.target.checked)} className="mt-0.5 accent-[#577A17]" />

@@ -23,9 +23,10 @@ export class MesasController {
     private readonly mesasService: MesasService,
   ) {}
 
-  /** GET /api/v1/mesas — lista de mesas activas (portal de salón) */
-  @Public()
+  /** GET /api/v1/mesas — lista de mesas activas (portal de salón). Exige sesión: incluye los códigos QR. */
+  @UseGuards(JwtAuthGuard)
   @Get()
+  @ApiBearerAuth('JWT')
   @ApiOperation({ summary: 'Listar mesas activas' })
   async listar() {
     return { data: await this.mesasService.findAllActivas() };

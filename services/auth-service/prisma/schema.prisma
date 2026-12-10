@@ -79,6 +79,7 @@ model SesionMesa {
   mesa        Mesa      @relation(fields: [mesaId], references: [id])
   anfitrion   Usuario?  @relation(fields: [creadaPor], references: [id])
 
+  @@index([mesaId, activa])
   @@map("sesiones_mesa")
   @@schema("auth")
 }

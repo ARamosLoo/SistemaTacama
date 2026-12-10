@@ -15,6 +15,7 @@ async function main() {
   console.log('Iniciando seed de inventario-service...');
   const etiquetas = JSON.parse(fs.readFileSync(DATA, 'utf8')) as any[];
 
+  await prisma.apartadoCarrito.deleteMany(); // referencia a etiquetas: va primero
   await prisma.movimientoInventario.deleteMany();
   await prisma.existencia.deleteMany();
   await prisma.lote.deleteMany();

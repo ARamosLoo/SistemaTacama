@@ -187,7 +187,7 @@ export class ComandasService {
 
     // RN03: las botellas se apartan al confirmar; si no se pudo reservar, al menos se consulta la existencia
     const conEtiqueta = comanda.items.filter((x) => x.etiquetaId);
-    if (conEtiqueta.length && !(await this.reservarStock(id, conEtiqueta))) {
+    if (conEtiqueta.length && !(await this.reservarStock(id, conEtiqueta, comanda.sesionMesaId, comanda.mesaId))) {
       for (const i of conEtiqueta) {
         const disponible = await this.stockDisponible(i.etiquetaId!);
         if (disponible !== null && disponible < i.cantidad) throw this.sinExistencias(i.etiquetaNombre ?? i.platoNombre);
@@ -291,7 +291,7 @@ export class ComandasService {
   }
 
   /** Aparta el stock en inventario. false si no se pudo reservar (sin respuesta); lanza CMD_023 si no alcanza. */
-  private async reservarStock(comandaId: string, items: { etiquetaId: string | null; etiquetaNombre?: string | null; platoNombre: string; cantidad: number }[]): Promise<boolean> {
+  private async reservarStock(comandaId: string, items: { etiquetaId: string | null; etiquetaNombre?: string | null; platoNombre: string; cantidad: number }[], sesion?: string | null, mesaId?: string | null): Promise<boolean> {
     let status = 0;
     let cuerpo: any = null;
     try {
@@ -299,7 +299,7 @@ export class ComandasService {
       const r = await fetch(`${base}/existencias/reservas`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [CABECERA_SERVICIO]: claveDeServicio() },
-        body: JSON.stringify({ comandaId, items: items.map((i) => ({ etiquetaId: i.etiquetaId, cantidad: i.cantidad })) }),
+        body: JSON.stringify({ comandaId, sesion: sesion ?? undefined, mesaId: mesaId ?? undefined, items: items.map((i) => ({ etiquetaId: i.etiquetaId, cantidad: i.cantidad })) }),
         signal: AbortSignal.timeout(3000),
       });
       status = r.status;

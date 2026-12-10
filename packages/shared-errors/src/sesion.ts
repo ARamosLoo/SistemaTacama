@@ -54,6 +54,14 @@ export function esTokenDeMesa(authorization?: string): boolean {
   return !!p && p.tipo === 'mesa';
 }
 
+/** Mesa y dispositivo de un comensal, tomados del token de mesa firmado. */
+export function mesaDelToken(authorization?: string): { mesaId: string; sesion: string } | null {
+  const p = payloadDelToken(authorization, process.env.JWT_MESA_SECRET);
+  if (!p || p.tipo !== 'mesa' || typeof p.mesaId !== 'string') return null;
+  // La sesión (últimos 32 del token) distingue dos celulares de la misma mesa
+  return { mesaId: p.mesaId, sesion: authorization!.replace(/^Bearer\s+/i, '').slice(-32) };
+}
+
 // Credencial entre microservicios (se deriva de JWT_SECRET: no hay otra variable que configurar)
 export const CABECERA_SERVICIO = 'x-clave-servicio';
 

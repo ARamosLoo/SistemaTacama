@@ -34,6 +34,7 @@ interface Tarjeta {
   subtitulo?: string;
   precio: number;
   aviso?: string | null; // aviso de stock de la bebida sugerida
+  bloqueada?: boolean; // agotada o apartada por otra mesa: no se puede agregar
   plato?: Plato; // para mostrar descripción, dieta y alérgenos
   motivos?: Motivo[]; // por qué se recomienda
   imagen?: string;
@@ -219,6 +220,7 @@ export const RecomendacionModal: React.FC<{ onIrAlCarrito: () => void }> = ({ on
       subtitulo: bebidaVino.reglaId ? `${TIPO_ETIQUETA[bebidaVino.tipo]?.[idioma] ?? ''} · ${t('recMarida', { n: fondo.nombre })}` : TIPO_ETIQUETA[bebidaVino.tipo]?.[idioma] ?? '',
       precio: usaCopa ? bebidaVino.precioCopaPEN! : bebidaVino.precioBotellaPEN,
       aviso: avisoStock(bebidaVino.etiquetaId),
+      bloqueada: etiquetas.some((e) => e.id === bebidaVino.etiquetaId && e.agotado),
       motivos: [bebidaVino.reglaId ? { k: 'motivoBebidaVino', v: { n: fondo.nombre } } : { k: 'motivoBebidaCatalogo' }],
       imagen: fotoEtiqueta({ tipo: bebidaVino.tipo }),
       icono: <Wine className="w-8 h-8 text-[#577A17]" />,
@@ -239,7 +241,7 @@ export const RecomendacionModal: React.FC<{ onIrAlCarrito: () => void }> = ({ on
   const incluidas = tarjetas.filter((c) => !c.opcional);
   const agregarTodo = () => {
     incluidas.forEach((c) => {
-      if (!agregado[kid(c.id)]) c.agregar();
+      if (!agregado[kid(c.id)] && !c.bloqueada) c.agregar();
     });
     setAgregado((a) => ({ ...a, ...Object.fromEntries(incluidas.map((c) => [kid(c.id), true])) }));
   };
@@ -325,7 +327,7 @@ export const RecomendacionModal: React.FC<{ onIrAlCarrito: () => void }> = ({ on
                     <button
                       type="button"
                       onClick={marcar(c.id, c.agregar)}
-                      disabled={agregado[kid(c.id)]}
+                      disabled={agregado[kid(c.id)] || c.bloqueada}
                       className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                         agregado[kid(c.id)] ? 'bg-[#E6F0D0] text-[#384F0F]' : 'bg-[#577A17] hover:bg-[#466212] text-white'
                       }`}

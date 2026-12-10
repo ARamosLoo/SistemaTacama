@@ -70,6 +70,8 @@ model Comanda {
   restricciones   RestriccionAlergeno[]
   valoracion      Valoracion?
 
+  @@index([mesaId, estado])
+  @@index([estado, createdAt])
   @@map("comandas")
   @@schema("comandas")
 }
@@ -91,6 +93,7 @@ model DetalleComanda {
   // Relaciones
   comanda     Comanda   @relation(fields: [comandaId], references: [id])
 
+  @@index([comandaId])
   @@map("detalle_comandas")
   @@schema("comandas")
 }
@@ -113,6 +116,7 @@ model RestriccionAlergeno {
   // Relaciones
   comanda     Comanda   @relation(fields: [comandaId], references: [id])
 
+  @@index([comandaId])
   @@map("restricciones_alergenos")
   @@schema("comandas")
 }

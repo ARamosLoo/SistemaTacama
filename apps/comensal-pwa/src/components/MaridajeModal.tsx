@@ -12,7 +12,8 @@ interface MaridajeModalProps {
 }
 
 export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) => {
-  const { obtenerMaridajes, registrarRespuestaMaridaje, agregarAlCarrito, avisoStock, idioma, t } = useApp();
+  const { obtenerMaridajes, registrarRespuestaMaridaje, agregarAlCarrito, avisoStock, etiquetas, idioma, t } = useApp();
+  const sinBotellas = (codigo: string) => etiquetas.some((e) => e.id === codigo && e.agotado);
   // RF08: una respuesta por sugerencia y por consulta
   const respondidas = useRef<Set<string>>(new Set());
   const [recomendaciones, setRecomendaciones] = useState<MaridajeRecomendacion[]>([]);
@@ -156,7 +157,8 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
                         <button
                           type="button"
                           onClick={() => handleAgregarVino(rec, 'COPA')}
-                          className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm ${
+                          disabled={sinBotellas(rec.etiquetaId)}
+                          className={`disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm ${
                             copaAgregada
                               ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                               : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
@@ -170,7 +172,8 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
                       <button
                         type="button"
                         onClick={() => handleAgregarVino(rec, 'BOTELLA')}
-                        className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm ${
+                        disabled={sinBotellas(rec.etiquetaId)}
+                        className={`disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm ${
                           botellaAgregada
                             ? 'bg-emerald-600 text-white'
                             : 'bg-[#577A17] text-white hover:bg-[#466212]'

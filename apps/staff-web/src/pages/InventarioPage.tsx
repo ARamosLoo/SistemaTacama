@@ -10,6 +10,7 @@ interface ItemStock {
   nombre: string;
   linea: string;
   stockActual: number;
+  apartadas: number; // botellas en carritos de comensales, aún sin confirmar
   umbralMinimo: number;
   precioPEN: number;
   agotado: boolean;
@@ -58,6 +59,7 @@ export const InventarioPage: React.FC = () => {
           nombre: s.nombre,
           linea: info.get(s.sku)?.cepa ?? s.tipo,
           stockActual: s.stockActual,
+          apartadas: s.apartadas ?? 0,
           umbralMinimo: s.umbralMinimo,
           precioPEN: Number(info.get(s.sku)?.precioLista ?? 0),
           agotado: !!s.agotado,
@@ -90,6 +92,22 @@ export const InventarioPage: React.FC = () => {
       setTimeout(() => setMensajeSync(null), 3500);
     } catch (e: any) {
       setError(e.message ?? 'No se pudo guardar el cambio');
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  // Suelta las botellas que quedaron en carritos (por ejemplo, un comensal que se fue sin pedir)
+  const liberar = async (item: ItemStock) => {
+    setOcupado(item.id);
+    try {
+      await api(`/existencias/apartados/${item.sku}`, { method: 'DELETE' });
+      await cargar();
+      setError(null);
+      setMensajeSync(`${item.nombre}: apartados liberados`);
+      setTimeout(() => setMensajeSync(null), 3500);
+    } catch (e: any) {
+      setError(e.message ?? 'No se pudieron liberar los apartados');
     } finally {
       setOcupado(null);
     }
@@ -214,6 +232,12 @@ export const InventarioPage: React.FC = () => {
                         {mensaje ?? 'Sin alertas'}
                         {item.ritmoPorHora > 0 && <span className="text-stone-500"> · {item.ritmoPorHora.toFixed(1)} bot./h</span>}
                       </div>
+                      {item.apartadas > 0 && (
+                        <div className="text-[11px] text-amber-800 mt-1 flex flex-wrap items-center gap-2">
+                          {item.apartadas} en carritos
+                          <button onClick={() => liberar(item)} disabled={ocupado === item.id} className="font-bold underline disabled:opacity-50">Liberar</button>
+                        </div>
+                      )}
                     </td>
                     <td data-label="Precio" className="p-4 font-semibold text-amber-600">S/ {item.precioPEN.toFixed(2)}</td>
                     <td data-label="Acciones" className="p-4">

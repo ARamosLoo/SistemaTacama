@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BodegaSandboxAdapter } from '../sandbox/bodega-sandbox.adapter';
+import { apartadasPorOtras, apartarEnTransaccion, bloquearExistencia } from './apartados';
 
 @Injectable()
 export class ExistenciasService {
@@ -81,10 +82,12 @@ export class ExistenciasService {
     return out;
   }
 
-  async listarTodas() {
-    const [filas, ritmos] = await Promise.all([
+  /** Con mesaId, lo apartado por esa mesa no se le descuenta a ella misma. */
+  async listarTodas(mesaId?: string) {
+    const [filas, ritmos, apartadas] = await Promise.all([
       this.prisma.existencia.findMany({ include: { etiqueta: true }, orderBy: { etiqueta: { nombre: 'asc' } } }),
       this.ritmosDeConsumo(),
+      apartadasPorOtras(this.prisma, mesaId),
     ]);
     return filas.map((e) => {
       const ritmo = ritmos.get(e.etiquetaId) ?? 0;
@@ -104,6 +107,8 @@ export class ExistenciasService {
         nombre: e.etiqueta.nombre,
         tipo: e.etiqueta.tipo,
         stockActual: e.stockActual,
+        apartadas: apartadas.get(e.etiquetaId) ?? 0,
+        libres: Math.max(0, e.stockActual - (apartadas.get(e.etiquetaId) ?? 0)),
         umbralMinimo: e.etiqueta.umbralMinimo,
         activa: e.etiqueta.activa,
         agotado,
@@ -196,11 +201,33 @@ export class ExistenciasService {
   }
 
   /**
+   * Aparta o libera lo que una mesa tiene en su carrito. La fila de existencias se bloquea primero: si dos mesas
+   * piden la última botella a la vez, la segunda ya ve el apartado de la primera.
+   */
+  async apartar(dto: { mesaId: string; sesion: string; etiquetaId: string; cantidad: number }) {
+    const etiquetaId = await this.resolverEtiquetaId(dto.etiquetaId);
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await bloquearExistencia(tx, etiquetaId))) {
+        throw new NotFoundException({ mensaje: 'Etiqueta no encontrada en inventario', codigo: 'INV_001' });
+      }
+      return apartarEnTransaccion(tx, { ...dto, etiquetaId });
+    });
+  }
+
+  /** Bodega: suelta las botellas de una etiqueta que quedaron apartadas en carritos. */
+  async liberarApartados(ref: string) {
+    const etiquetaId = await this.resolverEtiquetaId(ref);
+    const r = await this.prisma.apartadoCarrito.deleteMany({ where: { etiquetaId } });
+    this.logger.warn(`Apartados liberados por bodega: ${etiquetaId} (${r.count})`);
+    return { liberados: r.count };
+  }
+
+  /**
    * RN03/RN06: aparta las botellas en el momento de confirmar la comanda, en una sola transacción.
    * Así una segunda comanda ya ve el stock descontado y no puede confirmarse sin existencias.
    * Es idempotente por comanda y etiqueta: un reintento no descuenta dos veces.
    */
-  async reservar(dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[] }) {
+  async reservar(dto: { comandaId: string; items: { etiquetaId: string; cantidad: number }[]; sesion?: string; mesaId?: string }) {
     const porEtiqueta = new Map<string, number>();
     for (const i of dto.items) {
       const id = await this.resolverEtiquetaId(i.etiquetaId);
@@ -211,12 +238,13 @@ export class ExistenciasService {
       // Orden fijo: dos comandas con las mismas etiquetas no se bloquean entre sí
       for (const [etiquetaId, cantidad] of [...porEtiqueta].sort(([a], [b]) => a.localeCompare(b))) {
         // Bloquea la fila antes de mirar si esta comanda ya la había reservado
-        const fila = await tx.existencia.updateMany({ where: { etiquetaId }, data: { stockActual: { increment: 0 } } });
-        if (fila.count === 0) continue; // etiqueta que no está en inventario: no se controla
+        if (!(await bloquearExistencia(tx, etiquetaId))) continue; // etiqueta que no está en inventario: no se controla
         const previa = await tx.movimientoInventario.findFirst({ where: { comandaId: dto.comandaId, etiquetaId, tipo: 'SALIDA' } });
         if (previa) continue;
+        // No se venden las botellas que otra mesa tiene apartadas en su carrito
+        const ajenas = (await apartadasPorOtras(tx, dto.mesaId, etiquetaId)).get(etiquetaId) ?? 0;
         const r = await tx.existencia.updateMany({
-          where: { etiquetaId, stockActual: { gte: cantidad }, etiqueta: { activa: true } },
+          where: { etiquetaId, stockActual: { gte: cantidad + ajenas }, etiqueta: { activa: true } },
           data: { stockActual: { decrement: cantidad } },
         });
         if (r.count === 0) {
@@ -225,6 +253,8 @@ export class ExistenciasService {
         await tx.movimientoInventario.create({
           data: { etiquetaId, tipo: 'SALIDA', cantidad: -cantidad, comandaId: dto.comandaId, motivo: `Comanda confirmada: ${dto.comandaId}` },
         });
+        // La venta consume el apartado de esta mesa
+        if (dto.sesion) await tx.apartadoCarrito.deleteMany({ where: { etiquetaId, sesion: dto.sesion } });
         apartadas.push([etiquetaId, cantidad]);
       }
     });
