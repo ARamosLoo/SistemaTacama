@@ -196,27 +196,14 @@ export class MaridajeService {
         'http://localhost:3005',
       );
 
-      // Consulta en paralelo (Promise.allSettled para resiliencia)
-      const resultados = await Promise.allSettled(
-        etiquetaIds.map((id) =>
-          axios.get<{ data: { stockActual: number } }>(
-            `${inventarioUrl}/api/v1/existencias`,
-            { params: { etiqueta: id }, timeout: 800 },
-          ),
-        ),
+      // RNF02: una sola llamada para todas las etiquetas del plato
+      const { data } = await axios.get<{ data: { codigoInterno: string; stockActual: number }[] }>(
+        `${inventarioUrl}/api/v1/existencias/lote`,
+        { params: { etiquetas: etiquetaIds.join(',') }, timeout: 800 },
       );
-
-      // allSettled no lanza: si ninguna consulta obtuvo respuesta del inventario, está caído
-      const caido = resultados.every(
-        (r) => r.status === 'rejected' && !(r.reason?.response && r.reason.response.status < 500),
-      );
-      if (caido) throw new Error('inventario sin respuesta');
-
-      resultados.forEach((r, i) => {
-        if (r.status === 'fulfilled' && r.value.data.data.stockActual > 0) {
-          stockMap.set(etiquetaIds[i], r.value.data.data.stockActual);
-        }
-      });
+      for (const e of data.data) {
+        if (e.stockActual > 0) stockMap.set(e.codigoInterno, e.stockActual);
+      }
     } catch (err) {
       // Si el inventario no responde, NO bloqueamos el maridaje.
       // Log de warning y retornamos todas las etiquetas como disponibles.

@@ -189,6 +189,22 @@ export class ExistenciasService {
     };
   }
 
+  /**
+   * RNF02: existencias de varias etiquetas en una sola consulta, para que el maridaje no pregunte una por una.
+   * Las referencias desconocidas simplemente no aparecen; una etiqueta marcada como agotada se informa sin stock.
+   */
+  async consultarLote(refs: string[]) {
+    const filas = await this.prisma.existencia.findMany({
+      where: { etiqueta: { OR: [{ codigoInterno: { in: refs } }, { id: { in: refs } }] } },
+      select: { etiquetaId: true, stockActual: true, etiqueta: { select: { codigoInterno: true, activa: true } } },
+    });
+    return filas.map((e) => ({
+      etiquetaId: e.etiquetaId,
+      codigoInterno: e.etiqueta.codigoInterno,
+      stockActual: e.etiqueta.activa ? e.stockActual : 0,
+    }));
+  }
+
   /** Resta en una sola escritura condicionada: dos salidas simultáneas no pueden dejar el stock bajo cero. */
   private async restarSiAlcanza(etiquetaId: string, cantidad: number) {
     const r = await this.prisma.existencia.updateMany({

@@ -37,6 +37,17 @@ export class ExistenciasController {
     return { data: await this.existenciasService.listarTodas(mesaDelToken(authorization)?.mesaId) };
   }
 
+  @Get('lote')
+  @ApiOperation({ summary: 'Consultar la existencia de varias etiquetas en una sola llamada' })
+  @ApiQuery({ name: 'etiquetas', description: 'Códigos internos o UUID separados por comas (máximo 50)', required: true })
+  async consultarLote(@Query('etiquetas') etiquetas?: string) {
+    const refs = [...new Set((typeof etiquetas === 'string' ? etiquetas : '').split(',').map((r) => r.trim()).filter(Boolean))];
+    if (refs.length === 0 || refs.length > 50) {
+      throw new BadRequestException({ mensaje: 'Indique entre 1 y 50 etiquetas en "etiquetas"', codigo: 'GEN_002' });
+    }
+    return { data: await this.existenciasService.consultarLote(refs) };
+  }
+
   @Put(':ref')
   @ApiOperation({ summary: 'Ajustar stock, umbral o marcar agotado (bodega)' })
   async actualizar(@Param('ref') ref: string, @Body() dto: ActualizarEtiquetaDto, @Headers('authorization') authorization?: string) {

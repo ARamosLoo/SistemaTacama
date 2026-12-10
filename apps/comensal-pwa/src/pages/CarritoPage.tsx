@@ -187,7 +187,10 @@ export const CarritoPage: React.FC<CarritoPageProps> = ({ onVolver, onComandaEnv
                 </label>
               )}
               {item.notas && (
-                <p className="text-[11px] text-amber-700 italic">{item.notas}</p>
+                <p className="text-[11px] text-amber-700 italic">
+                  {/* La nota viaja en español para la cocina; al comensal se le muestra en su idioma */}
+                  {item.notas.replace(/^Maridaje sugerido para (.*)$/, (_, plato) => t('maridajePara', { plato }))}
+                </p>
               )}
               <div className="text-xs font-bold text-[#577A17] mt-1">
                 S/ {(item.precioPEN * item.cantidad).toFixed(2)}

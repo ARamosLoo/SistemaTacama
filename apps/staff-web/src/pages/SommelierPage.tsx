@@ -9,6 +9,8 @@ export const SommelierPage: React.FC = () => {
   const [platosCarta, setPlatosCarta] = useState<{ codigo: string; nombre: string }[]>([]);
   const [etiquetasCat, setEtiquetasCat] = useState<{ id: string; nombre: string; linea: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // RF08: cómo respondieron los comensales a las sugerencias
+  const [respuestas, setRespuestas] = useState<{ total: number; porRespuesta: Record<string, number> } | null>(null);
 
   const [modalNuevo, setModalNuevo] = useState<boolean>(false);
   const [nuevoPlato, setNuevoPlato] = useState<string>('');
@@ -44,6 +46,8 @@ export const SommelierPage: React.FC = () => {
           creadoPor: r.creadaPor ?? 'Sommelier Tacama',
         })),
       );
+      const resumen = await api<{ data: { total: number; porRespuesta: Record<string, number> } }>('/reglas-maridaje/respuestas');
+      setRespuestas(resumen.data);
       setError(null);
     } catch (e: any) {
       setError(e.message ?? 'Sin conexión con maridaje-service');
@@ -108,6 +112,34 @@ export const SommelierPage: React.FC = () => {
           <span>Nueva Regla Enológica</span>
         </button>
       </div>
+
+      {/* RF08: respuestas de los comensales */}
+      {respuestas && (
+        <section aria-labelledby="titulo-respuestas" className="bg-[#FFFFFF] p-5 rounded-2xl border border-stone-200 shadow-md">
+          <h3 id="titulo-respuestas" className="font-serif-tacama text-base font-bold text-stone-900">Respuestas de los comensales a las sugerencias</h3>
+          <p className="text-xs text-stone-600 mb-3">
+            {respuestas.total === 0 ? 'Todavía no hay respuestas registradas.' : `${respuestas.total} respuestas registradas.`}
+          </p>
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {([
+              ['ACEPTADA', 'Aceptadas', 'Agregó la sugerencia principal'],
+              ['MODIFICADA', 'Modificadas', 'Eligió otra de las sugeridas'],
+              ['RECHAZADA', 'Rechazadas', 'Cerró sin agregar ninguna'],
+            ] as const).map(([clave, titulo, detalle]) => {
+              const n = respuestas.porRespuesta[clave] ?? 0;
+              return (
+                <div key={clave} className="bg-stone-100/80 border border-stone-200 rounded-xl p-3">
+                  <dt className="text-[10px] uppercase tracking-wider font-semibold text-stone-600">{titulo}</dt>
+                  <dd className="text-2xl font-bold text-[#577A17]">
+                    {n} <span className="text-xs font-semibold text-stone-600">({respuestas.total ? Math.round((n / respuestas.total) * 100) : 0}%)</span>
+                  </dd>
+                  <dd className="text-[11px] text-stone-600">{detalle}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      )}
 
       {/* Rules Table */}
       <div className="bg-[#FFFFFF] rounded-2xl border border-stone-200 overflow-hidden shadow-lg">

@@ -30,7 +30,11 @@ function crear(reglas: any[], stock: Record<string, number>) {
   const redis: any = { get: jest.fn().mockResolvedValue(null), set: jest.fn(), del: jest.fn() };
   const config: any = { get: jest.fn((_k: string, d: any) => d) };
   axiosMock.post.mockResolvedValue({} as any);
-  axiosMock.get.mockImplementation(async (_u: string, o: any) => ({ data: { data: { stockActual: stock[o.params.etiqueta] ?? 0 } } }) as any);
+  // El inventario devuelve en un solo lote las etiquetas que conoce
+  axiosMock.get.mockReset();
+  axiosMock.get.mockImplementation(async (_u: string, o: any) => ({
+    data: { data: String(o.params.etiquetas).split(',').filter((c) => c in stock).map((c) => ({ codigoInterno: c, stockActual: stock[c] })) },
+  }) as any);
   return { svc: new MaridajeService(prisma, redis, config), prisma, redis };
 }
 const codigos = (r: any[]) => r.map((x) => x.codigoInterno);
@@ -45,10 +49,14 @@ describe('Recomendación de maridaje', () => {
     axiosMock.get.mockRejectedValue(new Error('ECONNREFUSED'));
     expect(codigos((await svc.recomendar('p1')) as any[])).toEqual(['A', 'B']);
   });
-  it('una etiqueta que el inventario no conoce (404) no activa el respaldo', async () => {
+  it('una etiqueta que el inventario no conoce no se ofrece ni activa el respaldo', async () => {
     const { svc } = crear([regla('A', 9, 'ALTO')], {});
-    axiosMock.get.mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404 } }));
     expect(await svc.recomendar('p1')).toEqual([]);
+  });
+  it('RNF02: consulta el stock de todas las etiquetas en una sola llamada', async () => {
+    const { svc } = crear([regla('A', 9, 'ALTO'), regla('B', 8, 'MEDIO'), regla('C', 7, 'BAJO')], { A: 5, B: 5, C: 5 });
+    await svc.recomendar('p1');
+    expect(axiosMock.get).toHaveBeenCalledTimes(1);
   });
   it('devuelve como máximo 3 etiquetas, ordenadas por puntaje', async () => {
     const { svc } = crear([regla('A', 9, 'ALTO'), regla('B', 8, 'MEDIO'), regla('C', 7, 'BAJO'), regla('D', 6, 'BAJO')], { A: 5, B: 5, C: 5, D: 5 });

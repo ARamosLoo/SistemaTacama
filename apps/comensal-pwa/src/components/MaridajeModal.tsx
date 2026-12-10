@@ -165,7 +165,7 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
                           }`}
                         >
                           {copaAgregada ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                          <span>{copaAgregada ? t('copaLista') : `+ ${t('copa')}`}</span>
+                          <span>{copaAgregada ? t('copaLista') : t('copa')}</span>
                         </button>
                       )}
 
@@ -180,7 +180,7 @@ export const MaridajeModal: React.FC<MaridajeModalProps> = ({ plato, onClose }) 
                         }`}
                       >
                         {botellaAgregada ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                        <span>{botellaAgregada ? t('botellaLista') : `+ ${t('botella')}`}</span>
+                        <span>{botellaAgregada ? t('botellaLista') : t('botella')}</span>
                       </button>
                     </div>
                   </div>

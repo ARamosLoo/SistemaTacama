@@ -192,6 +192,62 @@ const FILAS: Fila[] = [
     pt: ['Piqueo', 'Petiscos: variedade de pequenas entradas para compartilhar na mesa.'],
     de: ['Piqueo', 'Vorspeisenplatte: verschiedene kleine Vorspeisen zum Teilen am Tisch.'],
   }],
+  ['tequeno', ['tequeno', 'tequenos', 'tequeño', 'tequeños'], {
+    es: ['Tequeños', 'Rollitos de masa de trigo fritos, con relleno (queso, carne o guiso). Muy populares como piqueo en el Perú.'],
+    en: ['Tequeños', 'Fried wheat dough rolls with a filling (cheese, meat or stew). A very popular Peruvian appetizer.'],
+    fr: ['Tequeños', 'Rouleaux de pâte de blé frits et garnis (fromage, viande ou ragoût). Amuse-bouche très populaire au Pérou.'],
+    pt: ['Tequeños', 'Rolinhos de massa de trigo fritos e recheados (queijo, carne ou guisado). Petisco muito popular no Peru.'],
+    de: ['Tequeños', 'Frittierte Weizenteigröllchen mit Füllung (Käse, Fleisch oder Ragout). Beliebte peruanische Vorspeise.'],
+  }],
+  ['yuca', ['yuca', 'yuquita', 'yuquitas', 'cassava', 'manioc', 'mandioca', 'aipim', 'maniok'], {
+    es: ['Yuca', 'Raíz harinosa cultivada en el Perú desde tiempos prehispánicos. Se come sancochada o frita.'],
+    en: ['Yuca (cassava)', 'A starchy root grown in Peru since pre-Hispanic times. Eaten boiled or fried.'],
+    fr: ['Yuca (manioc)', 'Racine féculente cultivée au Pérou depuis l’époque préhispanique. Se mange bouillie ou frite.'],
+    pt: ['Mandioca', 'Raiz farinhenta cultivada no Peru desde tempos pré-hispânicos. Come-se cozida ou frita.'],
+    de: ['Yuca (Maniok)', 'Stärkehaltige Wurzel, in Peru seit vorspanischer Zeit angebaut. Gekocht oder frittiert.'],
+  }],
+  ['chapla', ['chapla'], {
+    es: ['Pan chapla', 'Pan redondo y aplanado de trigo, típico de la sierra de Ayacucho, horneado en horno de leña.'],
+    en: ['Chapla bread', 'A round, flat wheat bread typical of highland Ayacucho, baked in a wood-fired oven.'],
+    fr: ['Pain chapla', 'Pain de blé rond et plat, typique des Andes d’Ayacucho, cuit au four à bois.'],
+    pt: ['Pão chapla', 'Pão de trigo redondo e achatado, típico da serra de Ayacucho, assado em forno a lenha.'],
+    de: ['Chapla-Brot', 'Rundes, flaches Weizenbrot aus dem Hochland von Ayacucho, im Holzofen gebacken.'],
+  }],
+  ['morusa', ['morusa'], {
+    es: ['Morusa', 'Puré rústico de menestra, en esta carta de pallares, de textura cremosa.'],
+    en: ['Morusa', 'A rustic mash of legumes, here made with lima beans, with a creamy texture.'],
+    fr: ['Morusa', 'Purée rustique de légumineuses, ici de haricots de Lima, à la texture crémeuse.'],
+    pt: ['Morusa', 'Purê rústico de leguminosas, aqui de feijão-de-lima, de textura cremosa.'],
+    de: ['Morusa', 'Rustikales Püree aus Hülsenfrüchten, hier aus Limabohnen, mit cremiger Konsistenz.'],
+  }],
+  ['seco', ['seco de', 'seco de res', 'beef seco', 'rindfleisch seco'], {
+    es: ['Seco', 'Guiso peruano de carne cocida lentamente en una salsa de culantro y chicha de jora.'],
+    en: ['Seco', 'A Peruvian stew of meat slowly cooked in a cilantro and chicha de jora sauce.'],
+    fr: ['Seco', 'Ragoût péruvien de viande mijotée dans une sauce à la coriandre et à la chicha de jora.'],
+    pt: ['Seco', 'Guisado peruano de carne cozida lentamente em molho de coentro e chicha de jora.'],
+    de: ['Seco', 'Peruanischer Eintopf: Fleisch, langsam in Koriander-Chicha-de-jora-Sauce geschmort.'],
+  }],
+  ['saltado', ['saltado'], {
+    es: ['Saltado', 'Técnica peruana de influencia china: la carne se saltea a fuego muy vivo con cebolla, tomate y sillao.'],
+    en: ['Saltado', 'A Peruvian technique with Chinese roots: meat stir-fried over high heat with onion, tomato and soy sauce.'],
+    fr: ['Saltado', 'Technique péruvienne d’origine chinoise : viande sautée à feu vif avec oignon, tomate et sauce soja.'],
+    pt: ['Saltado', 'Técnica peruana de influência chinesa: carne salteada em fogo alto com cebola, tomate e molho de soja.'],
+    de: ['Saltado', 'Peruanische Technik chinesischen Ursprungs: Fleisch bei starker Hitze mit Zwiebel, Tomate und Sojasauce gebraten.'],
+  }],
+  ['anticuchera', ['anticuchera', 'anticucho sauce', 'sauce anticucho', 'molho anticucho', 'anticuchero'], {
+    es: ['Salsa anticuchera', 'Aderezo de ají panca, vinagre, ajo y comino, el mismo con que se preparan los anticuchos.'],
+    en: ['Anticuchera sauce', 'A dressing of panca chili, vinegar, garlic and cumin, the same used for anticuchos.'],
+    fr: ['Sauce anticuchera', 'Assaisonnement au piment panca, vinaigre, ail et cumin, celui des anticuchos.'],
+    pt: ['Molho anticuchero', 'Tempero de pimenta panca, vinagre, alho e cominho, o mesmo dos anticuchos.'],
+    de: ['Anticuchera-Sauce', 'Würzsauce aus Panca-Chili, Essig, Knoblauch und Kreuzkümmel, wie für Anticuchos.'],
+  }],
+  ['hierba-luisa', ['hierba luisa', 'lemon verbena', 'verveine', 'erva luisa', 'erva cidreira', 'zitronenverbene', 'zitronenstrauch', 'lemongrass', 'capim limão', 'zitronengras'], {
+    es: ['Hierba luisa', 'Planta aromática de sabor cítrico, muy usada en el Perú en infusión.'],
+    en: ['Hierba luisa (lemon verbena)', 'A citrus-scented herb, very popular in Peru as an infusion.'],
+    fr: ['Hierba luisa (verveine citronnelle)', 'Plante au parfum citronné, très consommée en infusion au Pérou.'],
+    pt: ['Erva-luísa', 'Planta aromática de sabor cítrico, muito usada no Peru em infusão.'],
+    de: ['Hierba luisa (Zitronenverbene)', 'Zitronig duftendes Kraut, in Peru als Aufguss sehr beliebt.'],
+  }],
 ];
 
 export const GLOSARIO: Insumo[] = FILAS.map(([id, claves, t]) => ({
