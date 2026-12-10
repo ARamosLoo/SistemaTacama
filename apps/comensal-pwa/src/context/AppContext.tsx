@@ -635,8 +635,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Mientras haya un pedido en cola: se reintenta al volver la red y cada 5 segundos
-  const colaRef = useRef({ enviarPedido, aplicarPedidoEnviado });
-  colaRef.current = { enviarPedido, aplicarPedidoEnviado };
+  const colaRef = useRef({ enviarPedido, aplicarPedidoEnviado, idioma });
+  colaRef.current = { enviarPedido, aplicarPedidoEnviado, idioma };
   const enviandoCola = useRef(false);
   useEffect(() => {
     if (!pedidoEnCola) return;
@@ -664,7 +664,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // El servidor lo rechazó (por ejemplo, ya no hay existencias): no se reintenta
           borrarCola();
           setPedidoEnCola(false);
-          setErrorCola((e as Error).message);
+          const cerrada = e instanceof ApiError && e.datos?.codigo === 'CMD_031';
+          setErrorCola(cerrada ? texto(colaRef.current.idioma, 'mesaCerrada') : (e as Error).message);
         }
       } finally {
         enviandoCola.current = false;
@@ -730,6 +731,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       aplicarPedidoEnviado(await enviarPedido(pedido), claveComanda, String(cuerpo.sesionMesaId));
     } catch (e) {
+      if (e instanceof ApiError && e.datos?.codigo === 'CMD_031') throw new Error(texto(idioma, 'mesaCerrada'));
       if (!esErrorDeRed(e)) throw e;
       // RNF14: sin conexión el pedido se guarda en el dispositivo y se envía solo al volver la red
       guardarCola(pedido);

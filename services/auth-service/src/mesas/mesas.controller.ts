@@ -4,7 +4,7 @@
  * Endpoint público: el comensal no tiene token previo.
  */
 
-import { Controller, Get, Param, Delete, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Param, Delete, Patch, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiParam, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from '../auth/auth.service';
 import { MesasService } from './mesas.service';
@@ -14,6 +14,13 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { RolUsuario } from '@tacamamesa/shared-types';
+import { IsBoolean } from 'class-validator';
+import { Transform } from 'class-transformer';
+
+class AperturaMesaDto {
+  // Sin conversión implícita: el texto "false" no debe abrir la mesa
+  @Transform(({ obj }) => obj.abierta) @IsBoolean() abierta!: boolean;
+}
 
 @ApiTags('mesas')
 @Controller('mesas')
@@ -73,6 +80,16 @@ export class MesasController {
     @Param('codigoQR') codigoQR: string,
   ): Promise<TokenMesaResponseDto> {
     return this.authService.generarTokenMesa(codigoQR);
+  }
+
+  /** PATCH /api/v1/mesas/:mesaId/apertura — el personal de salón abre o cierra la mesa en su turno. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RolUsuario.ANFITRION, RolUsuario.MOZO, RolUsuario.JEFE_SALON, RolUsuario.ADMINISTRADOR)
+  @Patch(':mesaId/apertura')
+  @ApiBearerAuth('JWT')
+  @ApiOperation({ summary: 'Abrir o cerrar una mesa para pedidos' })
+  async apertura(@Param('mesaId') mesaId: string, @Body() dto: AperturaMesaDto) {
+    return { data: await this.mesasService.cambiarApertura(mesaId, dto.abierta) };
   }
 
   /**

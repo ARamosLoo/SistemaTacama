@@ -54,6 +54,7 @@ model Mesa {
   codigoQR    String      @unique @map("codigo_qr")
   capacidad   Int         @default(4)
   activa      Boolean     @default(true)
+  abierta     Boolean     @default(false)   // la abre el mozo en turno; cerrada no admite pedidos
   createdAt   DateTime    @default(now()) @map("created_at")
 
   // Relaciones

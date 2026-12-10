@@ -42,7 +42,7 @@ function apartadosEnMemoria() {
 function crear() {
   const prisma: any = {
     apartadoCarrito: apartadosEnMemoria(),
-    $queryRaw: jest.fn().mockResolvedValue([{ uno: 1 }]),
+    $queryRaw: jest.fn().mockResolvedValue([{ uno: 1, abierta: true }]),
     etiqueta: { findFirst: jest.fn().mockResolvedValue({ id: 'e1' }), update: jest.fn() },
     existencia: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
     movimientoInventario: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },

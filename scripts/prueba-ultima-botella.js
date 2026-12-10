@@ -35,6 +35,11 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   const admin = login.json.accessToken;
   if (!admin) throw new Error(`No se pudo ingresar como administrador de prueba (${login.status})`);
 
+  // Solo una mesa abierta por el personal recibe pedidos
+  for (const m of (await pedir(3001, '/mesas', { token: admin })).json.data) {
+    await pedir(3001, `/mesas/${m.id}/apertura`, { method: 'PATCH', token: admin, body: { abierta: true } });
+  }
+
   const mesa = async (n) => {
     const r = await pedir(3001, `/mesas/QR-MESA-00${n}/sesion`);
     const d = r.json.data ?? r.json;

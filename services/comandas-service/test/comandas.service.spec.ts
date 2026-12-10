@@ -12,6 +12,8 @@ function crearServicio() {
     comanda: { findUnique: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
     restriccionAlergeno: { create: jest.fn(), deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
     detalleComanda: { delete: jest.fn(), update: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([{ abierta: true }]),
+    $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
   const mq = { publicar: jest.fn().mockResolvedValue(undefined) };
@@ -45,6 +47,43 @@ describe('RN01 · declaración de alergias antes de cocina', () => {
     const { svc, prisma } = crearServicio();
     prisma.comanda.findUnique.mockResolvedValue({ id: 'c1', estado: 'PENDIENTE' });
     expect(await codigoDe(svc.registrarRestricciones('c1', [], true))).toBe('CMD_003');
+  });
+});
+
+describe('Mesa abierta por el personal', () => {
+  it('con la mesa cerrada no se crea el pedido (CMD_031)', async () => {
+    const { svc, prisma } = crearServicio();
+    prisma.$queryRaw.mockResolvedValue([{ abierta: false }]);
+    expect(await codigoDe(svc.crear({ mesaId: 'm1', sesionMesaId: 's1', items: [item()] }))).toBe('CMD_031');
+    expect(prisma.comanda.create).not.toHaveBeenCalled();
+  });
+
+  it('tampoco se confirma un borrador si la mesa se cerró entretanto', async () => {
+    const { svc, prisma, mq } = crearServicio();
+    prisma.$queryRaw.mockResolvedValue([{ abierta: false }]);
+    prisma.comanda.findUnique.mockResolvedValue({ id: 'c1', mesaId: 'm1', alergiasDeclaradas: true, estado: 'BORRADOR', items: [item()], restricciones: [] });
+    expect(await codigoDe(svc.confirmar('c1'))).toBe('CMD_031');
+    expect(mq.publicar).not.toHaveBeenCalled();
+  });
+
+  it('al cobrar la última comanda la mesa se cierra', async () => {
+    const { svc, prisma } = crearServicio();
+    prisma.comanda.findUnique.mockResolvedValue({ id: 'c1', mesaId: 'm1', cuentaSolicitadaEn: new Date() });
+    prisma.comanda.update.mockResolvedValue({ id: 'c1', mesaId: 'm1' });
+    prisma.comanda.findFirst.mockResolvedValue(null);
+    (svc as any).borrarSaludSinConsentimiento = jest.fn();
+    await svc.cerrar('c1');
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('si queda otra comanda activa la mesa sigue abierta', async () => {
+    const { svc, prisma } = crearServicio();
+    prisma.comanda.findUnique.mockResolvedValue({ id: 'c1', mesaId: 'm1', cuentaSolicitadaEn: new Date() });
+    prisma.comanda.update.mockResolvedValue({ id: 'c1', mesaId: 'm1' });
+    prisma.comanda.findFirst.mockResolvedValue({ id: 'c2' });
+    (svc as any).borrarSaludSinConsentimiento = jest.fn();
+    await svc.cerrar('c1');
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 });
 

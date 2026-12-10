@@ -40,6 +40,7 @@ export interface MesaStatus {
   zona: 'Terraza Principal' | 'Jardín de Viñedos' | 'Salón Bodega 1540';
   capacidad: number;
   estado: 'LIBRE' | 'OCUPADA' | 'PIDIENDO_CUENTA' | 'RESERVADA';
+  abierta?: boolean; // la abre el personal; cerrada no recibe pedidos
   comandaActivaId?: string;
   mozoId?: string; // mozo responsable de la mesa
   comandas?: ComandaMesa[]; // comandas activas de la mesa (estado del backend)

@@ -2,7 +2,7 @@
  * Apartado temporal de botellas mientras están en el carrito de una mesa.
  * Todas las funciones que escriben se llaman dentro de una transacción con la fila de existencias bloqueada.
  */
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 
 export const MAX_POR_ETIQUETA = 6; // botellas de una etiqueta que una mesa puede tener apartadas
 export const MAX_POR_MESA = 12; // total entre todas las etiquetas
@@ -43,6 +43,12 @@ export async function apartarEnTransaccion(
   if (cantidad === 0) {
     await tx.apartadoCarrito.deleteMany({ where: { etiquetaId, sesion } });
     return { apartado: 0, expiraEn: null };
+  }
+
+  // Una mesa cerrada no puede retener botellas
+  const mesa = await tx.$queryRaw`SELECT abierta FROM "auth"."mesas" WHERE id = ${mesaId}`;
+  if (!mesa[0]?.abierta) {
+    throw new ForbiddenException({ mensaje: 'La mesa está cerrada: pida a su mozo que la active', codigo: 'INV_013' });
   }
 
   const e = await tx.existencia.findUnique({ where: { etiquetaId }, include: { etiqueta: true } });

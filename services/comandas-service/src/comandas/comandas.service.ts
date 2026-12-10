@@ -94,6 +94,20 @@ export class ComandasService {
     };
   }
 
+  // Las mesas viven en el esquema auth (misma base). Solo una mesa abierta por el personal recibe pedidos.
+  private async exigirMesaAbierta(mesaId: string) {
+    const filas = await this.prisma.$queryRaw<{ abierta: boolean }[]>`SELECT abierta FROM "auth"."mesas" WHERE id = ${mesaId}`;
+    if (!filas[0]?.abierta) {
+      throw new ForbiddenException({ mensaje: 'La mesa está cerrada: pida a su mozo que la active', codigo: 'CMD_031' });
+    }
+  }
+
+  // Al liberar la mesa se cierra, para que nadie pida desde fuera con una foto del QR
+  private async cerrarMesaSinPedidos(mesaId: string) {
+    const quedan = await this.prisma.comanda.findFirst({ where: { mesaId, estado: { in: ACTIVAS as any[] } } });
+    if (!quedan) await this.prisma.$executeRaw`UPDATE "auth"."mesas" SET abierta = false WHERE id = ${mesaId}`;
+  }
+
   // ── 2. Crear borrador de comanda ───────────────────────────
   async crear(dto: CrearComandaDto) {
     // Reintento del mismo pedido (la respuesta anterior se perdió): se devuelve la comanda ya creada
@@ -101,6 +115,7 @@ export class ComandasService {
       const previa = await this.prisma.comanda.findUnique({ where: { claveIdempotencia: dto.claveIdempotencia }, include: { items: true } });
       if (previa) return previa;
     }
+    await this.exigirMesaAbierta(dto.mesaId);
     // RN12: vino y pisco solo con la declaración de mayoría de edad
     if (dto.items.some((i) => i.etiquetaId || i.esAlcohol) && !dto.mayorEdad) {
       throw new BadRequestException({
@@ -184,6 +199,8 @@ export class ComandasService {
     if (comanda.estado !== 'BORRADOR') {
       throw new ForbiddenException({ mensaje: 'Solo se puede confirmar una comanda en estado BORRADOR', codigo: 'CMD_003' });
     }
+
+    await this.exigirMesaAbierta(comanda.mesaId);
 
     // RN03: las botellas se apartan al confirmar; si no se pudo reservar, al menos se consulta la existencia
     const conEtiqueta = comanda.items.filter((x) => x.etiquetaId);
@@ -518,6 +535,7 @@ export class ComandasService {
     }
     const cerrada = await this.prisma.comanda.update({ where: { id }, data: { estado: 'CERRADA', cerradaEn: new Date() } });
     await this.borrarSaludSinConsentimiento(id);
+    await this.cerrarMesaSinPedidos(comanda.mesaId);
     this.cocinaGateway.emitirCambioEstado(id, 'CERRADA');
     return cerrada;
   }
@@ -540,6 +558,7 @@ export class ComandasService {
       data: { estado: 'CERRADA', cerradaEn: new Date(), motivoAnulacion: `Liberada sin cuenta: ${motivo}` },
     });
     await this.borrarSaludSinConsentimiento(id);
+    await this.cerrarMesaSinPedidos(comanda.mesaId);
     this.cocinaGateway.emitirCambioEstado(id, 'CERRADA');
     await this.mqProducer.publicar('comanda.liberada', {
       id, comandaId: id, mesaId: comanda.mesaId, usuarioId: sesion.id, usuario: sesion.nombre, rol: sesion.rol,

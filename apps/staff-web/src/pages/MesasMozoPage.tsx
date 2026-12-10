@@ -43,6 +43,7 @@ export const MesasMozoPage: React.FC = () => {
             zona: zonaDe(m.numero),
             capacidad: m.capacidad,
             estado: activa ? (deMesa.some((c) => c.cuentaSolicitadaEn) ? 'PIDIENDO_CUENTA' : 'OCUPADA') : 'LIBRE',
+            abierta: !!m.abierta,
             comandaActivaId: activa ? 'CMD-' + activa.id.slice(0, 4).toUpperCase() : undefined,
             comandas: deMesa.map((c) => ({
               id: c.id, codigo: 'CMD-' + c.id.slice(0, 4).toUpperCase(), estado: c.estado,
@@ -102,6 +103,11 @@ export const MesasMozoPage: React.FC = () => {
 
   const liberarMesa = (comandaId: string, motivo: string) =>
     ejecutar(() => api(`/comandas/${comandaId}/liberar`, { method: 'POST', body: { motivo }, cola: true }), 'No se pudo liberar la mesa');
+
+  // Solo una mesa abierta recibe pedidos desde el celular del comensal
+  const abrirMesa = (mesaId: string, abierta: boolean) =>
+    ejecutar(() => api(`/mesas/${mesaId}/apertura`, { method: 'PATCH', body: { abierta } }), 'No se pudo cambiar la mesa');
+  const puedeAbrir = esMozo || esJefatura || usuario?.rol === 'ANFITRION';
 
   const sinAtender = mesas.filter((m) => m.comandas?.length && !m.mozoId);
   const mias = mesas.filter((m) => m.comandas?.length && m.mozoId === usuario?.id);
@@ -182,7 +188,7 @@ export const MesasMozoPage: React.FC = () => {
 
           let badgeColor = 'bg-stone-200 text-stone-600 border-stone-300';
           if (m.estado === 'OCUPADA') badgeColor = 'bg-rose-500/20 text-rose-700 border-rose-500/40';
-          if (m.estado === 'LIBRE') badgeColor = 'bg-emerald-500/20 text-emerald-700 border-emerald-500/40';
+          if (m.estado === 'LIBRE' && m.abierta) badgeColor = 'bg-emerald-500/20 text-emerald-700 border-emerald-500/40';
           if (m.estado === 'PIDIENDO_CUENTA') badgeColor = 'bg-amber-100 text-amber-900 border-amber-600';
 
           return (
@@ -204,7 +210,7 @@ export const MesasMozoPage: React.FC = () => {
                   </div>
 
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${badgeColor}`}>
-                    {m.estado.replace('_', ' ')}
+                    {m.estado === 'LIBRE' && !m.abierta ? 'CERRADA' : m.estado.replace('_', ' ')}
                   </span>
                 </div>
 
@@ -349,7 +355,21 @@ export const MesasMozoPage: React.FC = () => {
                     </div>
                   ))
                 ) : (
-                  <span className="text-xs text-stone-500">Mesa disponible</span>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-stone-500">
+                      {m.abierta ? 'Abierta: lista para pedir' : 'Cerrada: no recibe pedidos'}
+                    </span>
+                    {puedeAbrir && (
+                      <button
+                        onClick={() => abrirMesa(m.id, !m.abierta)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                          m.abierta ? 'bg-stone-300 hover:bg-stone-400 text-stone-900' : 'bg-[#577A17] hover:bg-[#466212] text-white'
+                        }`}
+                      >
+                        {m.abierta ? 'Cerrar mesa' : 'Abrir mesa'}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

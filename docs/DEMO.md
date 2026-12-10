@@ -35,6 +35,7 @@ Conviene tener abiertas, en ventanas separadas: el celular (comensal), la cocina
 ## 2. Recorrido sugerido (10 a 12 minutos)
 
 **A. El comensal pide desde su mesa**
+0. El mozo pulsa **"Abrir mesa"** al sentar a los comensales. Con la mesa cerrada se puede ver la carta, pero no enviar pedidos; al cobrar o liberar, la mesa se cierra sola.
 1. Escanear el QR de la mesa. Aparece primero el aviso de privacidad, con dos casillas (condiciones generales y datos de salud).
 2. Elegir cuántas personas son, "peruano" o "extranjero" y completar alergias y gustos. Mostrar que el idioma sigue al del celular.
 3. "Ver mi recomendación": entrada, fondo, postre, bebida (vino o pisco que marida) y piqueo para compartir. En almuerzo, probar también la versión de un niño (menú kids y bebida sin alcohol).
